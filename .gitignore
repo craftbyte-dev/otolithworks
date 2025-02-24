@@ -1,0 +1,11 @@
+build/
+out/
+.cache/
+compile_commands.json
+CMakeUserPresets.json
+.vscode/
+.idea/
+*.swp
+
+# zig, used as the compiler locally, writes its preprocessor probe to a file named "-"
+/-
