@@ -16,6 +16,7 @@ option(OTOLITHWORKS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 include(cmake/Warnings.cmake)
 
 add_library(otolithworks_core
+  src/sheet.cpp
   src/text.cpp)
 add_library(otolithworks::core ALIAS otolithworks_core)
 target_include_directories(otolithworks_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
