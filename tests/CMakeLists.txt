@@ -11,6 +11,7 @@ include(Catch)
 
 add_executable(otolithworks_tests
   sheet_test.cpp
+  stats_test.cpp
   text_test.cpp)
 target_link_libraries(otolithworks_tests PRIVATE otolithworks::core Catch2::Catch2WithMain)
 otolithworks_warnings(otolithworks_tests)
