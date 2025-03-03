@@ -10,6 +10,7 @@ list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 
 add_executable(otolithworks_tests
+  regression_test.cpp
   sheet_test.cpp
   stats_test.cpp
   text_test.cpp)
