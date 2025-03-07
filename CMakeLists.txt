@@ -17,6 +17,7 @@ include(cmake/Warnings.cmake)
 
 add_library(otolithworks_core
   src/length_weight.cpp
+  src/matrix.cpp
   src/regression.cpp
   src/sheet.cpp
   src/stats.cpp
