@@ -16,6 +16,7 @@ option(OTOLITHWORKS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 include(cmake/Warnings.cmake)
 
 add_library(otolithworks_core
+  src/growth.cpp
   src/length_weight.cpp
   src/matrix.cpp
   src/optimize.cpp
