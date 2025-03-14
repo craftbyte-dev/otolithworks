@@ -17,6 +17,7 @@ include(cmake/Warnings.cmake)
 
 add_library(otolithworks_core
   src/growth.cpp
+  src/growth_fit.cpp
   src/length_weight.cpp
   src/matrix.cpp
   src/optimize.cpp
