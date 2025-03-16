@@ -18,6 +18,7 @@ add_executable(otolithworks_tests
   regression_test.cpp
   sheet_test.cpp
   stats_test.cpp
+  tagging_test.cpp
   text_test.cpp)
 target_link_libraries(otolithworks_tests PRIVATE otolithworks::core Catch2::Catch2WithMain)
 otolithworks_warnings(otolithworks_tests)
