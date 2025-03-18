@@ -22,5 +22,7 @@ add_executable(otolithworks_tests
   text_test.cpp)
 target_link_libraries(otolithworks_tests PRIVATE otolithworks::core Catch2::Catch2WithMain)
 otolithworks_warnings(otolithworks_tests)
+otolithworks_coverage(otolithworks_tests)
+otolithworks_sanitize(otolithworks_tests)
 
 catch_discover_tests(otolithworks_tests)

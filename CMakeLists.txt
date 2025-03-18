@@ -14,6 +14,8 @@ option(OTOLITHWORKS_BUILD_TESTS "Build the test suite" ${PROJECT_IS_TOP_LEVEL})
 option(OTOLITHWORKS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 include(cmake/Warnings.cmake)
+include(cmake/Coverage.cmake)
+include(cmake/Sanitizers.cmake)
 
 add_library(otolithworks_core
   src/growth.cpp
@@ -30,6 +32,8 @@ add_library(otolithworks::core ALIAS otolithworks_core)
 target_include_directories(otolithworks_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_compile_features(otolithworks_core PUBLIC cxx_std_20)
 otolithworks_warnings(otolithworks_core)
+otolithworks_coverage(otolithworks_core)
+otolithworks_sanitize(otolithworks_core)
 
 if(OTOLITHWORKS_BUILD_TESTS)
   enable_testing()

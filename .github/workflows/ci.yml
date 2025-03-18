@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install clang-format==19.1.7
+      - name: check formatting
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run --Werror
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc 14 on ubuntu
+            os: ubuntu-24.04
+            cxx: g++-14
+            type: Debug
+            werror: "ON"
+          - name: gcc 14 release on ubuntu
+            os: ubuntu-24.04
+            cxx: g++-14
+            type: Release
+            werror: "ON"
+          - name: clang 18 on ubuntu
+            os: ubuntu-24.04
+            cxx: clang++-18
+            type: Release
+            werror: "ON"
+          - name: msvc on windows
+            os: windows-2022
+            type: Release
+            werror: "OFF"
+          - name: apple clang on macos
+            os: macos-latest
+            type: Release
+            werror: "ON"
+    steps:
+      - uses: actions/checkout@v4
+      - name: configure
+        shell: bash
+        run: |
+          args=(-DCMAKE_BUILD_TYPE=${{ matrix.type }} -DOTOLITHWORKS_WARNINGS_AS_ERRORS=${{ matrix.werror }})
+          if [[ -n "${{ matrix.cxx }}" ]]; then args+=(-DCMAKE_CXX_COMPILER=${{ matrix.cxx }}); fi
+          cmake -S . -B build "${args[@]}"
+      - name: build
+        run: cmake --build build --config ${{ matrix.type }} --parallel 4
+      - name: test
+        run: ctest --test-dir build -C ${{ matrix.type }} --output-on-failure --parallel 4
+
+  sanitizers:
+    name: address and undefined behaviour sanitizers
+    runs-on: ubuntu-24.04
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=g++-14
+          -DOTOLITHWORKS_WARNINGS_AS_ERRORS=ON -DOTOLITHWORKS_SANITIZE=ON
+      - name: build
+        run: cmake --build build --parallel 4
+      - name: test
+        run: ctest --test-dir build --output-on-failure --parallel 4
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install gcovr==8.3
+      - name: configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=g++-14
+          -DOTOLITHWORKS_ENABLE_COVERAGE=ON
+      - name: build
+        run: cmake --build build --parallel 4
+      - name: test
+        run: ctest --test-dir build --output-on-failure --parallel 4
+      - name: report
+        run: >
+          gcovr --gcov-executable gcov-14 --root . --filter src/ --filter include/
+          --exclude-throw-branches --fail-under-line 90
+          --print-summary build
