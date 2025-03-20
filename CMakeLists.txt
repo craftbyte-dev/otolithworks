@@ -18,6 +18,7 @@ include(cmake/Coverage.cmake)
 include(cmake/Sanitizers.cmake)
 
 add_library(otolithworks_core
+  src/age_length_key.cpp
   src/growth.cpp
   src/growth_fit.cpp
   src/length_weight.cpp
