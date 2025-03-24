@@ -11,6 +11,7 @@ include(Catch)
 
 add_executable(otolithworks_tests
   age_length_key_test.cpp
+  age_reading_test.cpp
   growth_fit_test.cpp
   growth_test.cpp
   length_frequency_test.cpp
