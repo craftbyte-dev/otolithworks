@@ -26,6 +26,7 @@ add_library(otolithworks_core
   src/length_frequency.cpp
   src/length_weight.cpp
   src/matrix.cpp
+  src/natural_mortality.cpp
   src/optimize.cpp
   src/regression.cpp
   src/sheet.cpp
