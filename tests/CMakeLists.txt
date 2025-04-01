@@ -20,6 +20,7 @@ add_executable(otolithworks_tests
   length_weight_test.cpp
   matrix_test.cpp
   natural_mortality_test.cpp
+  ogive_test.cpp
   optimize_test.cpp
   regression_test.cpp
   sheet_test.cpp

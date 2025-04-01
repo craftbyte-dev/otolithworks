@@ -28,6 +28,7 @@ add_library(otolithworks_core
   src/length_weight.cpp
   src/matrix.cpp
   src/natural_mortality.cpp
+  src/ogive.cpp
   src/optimize.cpp
   src/regression.cpp
   src/sheet.cpp
