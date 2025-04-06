@@ -23,6 +23,7 @@ add_executable(otolithworks_tests
   natural_mortality_test.cpp
   ogive_test.cpp
   optimize_test.cpp
+  per_recruit_test.cpp
   regression_test.cpp
   sheet_test.cpp
   stats_test.cpp

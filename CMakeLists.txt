@@ -31,6 +31,7 @@ add_library(otolithworks_core
   src/natural_mortality.cpp
   src/ogive.cpp
   src/optimize.cpp
+  src/per_recruit.cpp
   src/regression.cpp
   src/sheet.cpp
   src/stats.cpp
