@@ -32,6 +32,7 @@ add_library(otolithworks_core
   src/ogive.cpp
   src/optimize.cpp
   src/per_recruit.cpp
+  src/recruitment.cpp
   src/regression.cpp
   src/sheet.cpp
   src/stats.cpp
