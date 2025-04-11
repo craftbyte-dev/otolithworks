@@ -18,6 +18,7 @@ add_executable(otolithworks_tests
   equilibrium_test.cpp
   growth_fit_test.cpp
   growth_test.cpp
+  ini_test.cpp
   length_frequency_test.cpp
   length_weight_test.cpp
   matrix_test.cpp

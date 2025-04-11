@@ -26,6 +26,7 @@ add_library(otolithworks_core
   src/equilibrium.cpp
   src/growth.cpp
   src/growth_fit.cpp
+  src/ini.cpp
   src/length_frequency.cpp
   src/length_weight.cpp
   src/matrix.cpp
