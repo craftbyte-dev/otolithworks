@@ -38,6 +38,7 @@ add_library(otolithworks_core
   src/regression.cpp
   src/sheet.cpp
   src/stats.cpp
+  src/stock.cpp
   src/tagging.cpp
   src/text.cpp)
 add_library(otolithworks::core ALIAS otolithworks_core)
