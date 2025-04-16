@@ -39,14 +39,34 @@ add_library(otolithworks_core
   src/sheet.cpp
   src/stats.cpp
   src/stock.cpp
+  src/table.cpp
   src/tagging.cpp
   src/text.cpp)
 add_library(otolithworks::core ALIAS otolithworks_core)
-target_include_directories(otolithworks_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
+configure_file(cmake/templates/version.hpp.in
+  ${PROJECT_BINARY_DIR}/generated/otolithworks/version.hpp @ONLY)
+target_include_directories(otolithworks_core PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>)
 target_compile_features(otolithworks_core PUBLIC cxx_std_20)
 otolithworks_warnings(otolithworks_core)
 otolithworks_coverage(otolithworks_core)
 otolithworks_sanitize(otolithworks_core)
+
+add_library(otolithworks_cli
+  src/cli/args.cpp
+  src/cli/cli.cpp)
+add_library(otolithworks::cli ALIAS otolithworks_cli)
+target_link_libraries(otolithworks_cli PUBLIC otolithworks::core)
+otolithworks_warnings(otolithworks_cli)
+otolithworks_coverage(otolithworks_cli)
+otolithworks_sanitize(otolithworks_cli)
+
+add_executable(otolithworks src/cli/main.cpp)
+target_link_libraries(otolithworks PRIVATE otolithworks::cli)
+otolithworks_warnings(otolithworks)
+otolithworks_coverage(otolithworks)
+otolithworks_sanitize(otolithworks)
 
 if(OTOLITHWORKS_BUILD_TESTS)
   enable_testing()

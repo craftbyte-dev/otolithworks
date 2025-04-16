@@ -53,6 +53,8 @@ Walford ford_walford(std::span<const int> ages, std::span<const double> mean_len
 struct MeanAtAge {
     int age = 0;
     std::size_t n = 0;
+    /// The mean of the ages themselves, which is where the fitted curve should be read.
+    double mean_age = 0;
     double mean = 0;
     double sd = 0;
 };

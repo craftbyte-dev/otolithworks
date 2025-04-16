@@ -15,6 +15,7 @@ add_executable(otolithworks_tests
   back_calculation_test.cpp
   baranov_test.cpp
   catch_curve_test.cpp
+  cli_test.cpp
   equilibrium_test.cpp
   growth_fit_test.cpp
   growth_test.cpp
@@ -33,7 +34,8 @@ add_executable(otolithworks_tests
   stock_test.cpp
   tagging_test.cpp
   text_test.cpp)
-target_link_libraries(otolithworks_tests PRIVATE otolithworks::core Catch2::Catch2WithMain)
+target_link_libraries(otolithworks_tests PRIVATE otolithworks::cli Catch2::Catch2WithMain)
+target_include_directories(otolithworks_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cli)
 otolithworks_warnings(otolithworks_tests)
 otolithworks_coverage(otolithworks_tests)
 otolithworks_sanitize(otolithworks_tests)

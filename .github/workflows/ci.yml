@@ -101,5 +101,5 @@ jobs:
       - name: report
         run: >
           gcovr --gcov-executable gcov-14 --root . --filter src/ --filter include/
-          --exclude-throw-branches --fail-under-line 90
+          --exclude src/cli/main.cpp --exclude-throw-branches --fail-under-line 90
           --print-summary build

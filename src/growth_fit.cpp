@@ -65,14 +65,18 @@ std::vector<MeanAtAge> mean_length_at_age(std::span<const double> ages,
         throw std::invalid_argument("ages and lengths must be equally long");
     }
     std::map<int, std::vector<double>> by;
+    std::map<int, double> age_sum;
     for (std::size_t i = 0; i < ages.size(); ++i) {
-        by[static_cast<int>(std::floor(ages[i]))].push_back(lengths[i]);
+        int whole = static_cast<int>(std::floor(ages[i]));
+        by[whole].push_back(lengths[i]);
+        age_sum[whole] += ages[i];
     }
     std::vector<MeanAtAge> out;
     for (const auto& [age, ls] : by) {
         MeanAtAge m;
         m.age = age;
         m.n = ls.size();
+        m.mean_age = age_sum[age] / static_cast<double>(ls.size());
         m.mean = stats::mean(ls);
         m.sd = ls.size() > 1 ? stats::sd(ls) : 0;
         out.push_back(m);

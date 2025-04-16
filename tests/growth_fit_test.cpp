@@ -57,6 +57,8 @@ TEST_CASE("mean length at age groups fish by whole years", "[growth-fit]") {
     CHECK(m[0].age == 1);
     CHECK(m[0].n == 2);
     CHECK(m[0].mean == 21);
+    CHECK(m[0].mean_age == Approx(1.5));
+    CHECK(m[1].mean_age == Approx(2.25));
     CHECK(m[0].sd == Approx(std::sqrt(2.0)));
     CHECK(m[2].age == 4);
     CHECK(m[2].sd == 0);

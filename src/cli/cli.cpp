@@ -1,0 +1,306 @@
+#include "otolithworks/cli.hpp"
+
+#include <array>
+#include <format>
+#include <iterator>
+#include <optional>
+#include <string_view>
+
+#include "args.hpp"
+#include "otolithworks/error.hpp"
+#include "otolithworks/growth_fit.hpp"
+#include "otolithworks/length_weight.hpp"
+#include "otolithworks/sheet.hpp"
+#include "otolithworks/table.hpp"
+#include "otolithworks/text.hpp"
+#include "otolithworks/version.hpp"
+
+namespace ow::cli {
+
+namespace {
+
+struct Streams {
+    std::istream& in;
+    std::ostream& out;
+};
+
+struct Command {
+    std::string_view name;
+    std::string_view summary;
+    std::string_view usage;
+    std::string_view details;
+    int (*run)(Args&, Streams&);
+};
+
+Sheet load_sheet(const std::string& path, Streams& io) {
+    if (path == "-") {
+        std::string s{std::istreambuf_iterator<char>(io.in), std::istreambuf_iterator<char>()};
+        return Sheet::parse(s);
+    }
+    return Sheet::read(path);
+}
+
+/// The column a command reads: the one named on the command line, or the first of the usual
+/// names the sheet has.
+std::size_t pick(const Sheet& s, const std::optional<std::string>& named,
+                 std::initializer_list<std::string_view> usual, std::string_view what) {
+    if (named) {
+        auto c = s.column({*named});
+        if (!c) {
+            throw InputError("the sheet has no column called " + *named);
+        }
+        return *c;
+    }
+    return s.need(usual, what);
+}
+
+double level_of(Args& args) {
+    double level = args.number("level").value_or(0.95);
+    if (!(level > 0 && level < 1)) {
+        throw UsageError("--level is a confidence level between 0 and 1, such as 0.95");
+    }
+    return level;
+}
+
+std::string percent(double level) {
+    return text::format(100 * level, 1) + "%";
+}
+
+int lw_command(Args& args, Streams& io) {
+    auto length_col = args.option("length");
+    auto weight_col = args.option("weight");
+    double limit = args.number("outliers").value_or(3);
+    double level = level_of(args);
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto lc = pick(sheet, length_col, {"length", "length_cm", "length_mm", "total_length", "tl"},
+                   "length");
+    auto wc = pick(sheet, weight_col, {"weight", "weight_g", "weight_kg", "wt"}, "weight");
+    std::vector<double> l;
+    std::vector<double> w;
+    std::vector<int> lines;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto lv = sheet.maybe_number(r, lc);
+        auto wv = sheet.maybe_number(r, wc);
+        if (lv && wv) {
+            l.push_back(*lv);
+            w.push_back(*wv);
+            lines.push_back(sheet.line(r));
+        }
+    }
+    auto fit = fit_length_weight(l, w);
+    auto [lo, hi] = fit.b_interval(level);
+    auto [t, p] = fit.isometry_test();
+    auto& out = io.out;
+    out << "Length-weight relationship from " << fit.line.n << " fish\n";
+    out << "  W = " << text::format(fit.a, 7) << " L^" << text::fixed(fit.b, 4) << "\n\n";
+    Table table;
+    table.column("", Table::Align::left)
+        .column("value")
+        .column(percent(level) + " low")
+        .column(percent(level) + " high");
+    table.row({"b", text::fixed(fit.b, 4), text::fixed(lo, 4), text::fixed(hi, 4)});
+    table.row({"r squared", text::fixed(fit.line.r_squared, 4)});
+    table.row({"log residual sd", text::fixed(fit.line.sigma, 4)});
+    table.row({"bias correction", text::fixed(fit.correction(), 4)});
+    table.print(out);
+    out << "\n  growth is " << to_string(allometry(fit)) << " (t = " << text::fixed(t, 2)
+        << ", p = " << text::fixed(p, 3) << " against b = 3)\n";
+    auto bad = outliers(fit, l, w, limit);
+    if (!bad.empty()) {
+        out << "\nfish more than " << text::format(limit, 2) << " standard errors from the fit:\n";
+        for (auto i : bad) {
+            out << "  line " << lines[i] << ": length " << text::format(l[i], 2) << ", weight "
+                << text::format(w[i], 3) << ", expected " << text::format(fit.weight(l[i]), 3)
+                << '\n';
+        }
+    }
+    return 0;
+}
+
+GrowthFit fit_or_explain(std::span<const double> ages, std::span<const double> lengths,
+                         GrowthModel model) {
+    try {
+        return fit_growth(ages, lengths, model);
+    } catch (const EstimateError& e) {
+        throw EstimateError(to_string(model) + ": " + e.what());
+    }
+}
+
+int growth_command(Args& args, Streams& io) {
+    auto age_col = args.option("age");
+    auto length_col = args.option("length");
+    auto model_name = args.option("model").value_or("von bertalanffy");
+    double level = level_of(args);
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto ac = pick(sheet, age_col, {"age", "age_years", "ring_count", "annuli"}, "age");
+    auto lc = pick(sheet, length_col, {"length", "length_cm", "length_mm", "total_length", "tl"},
+                   "length");
+    std::vector<double> ages;
+    std::vector<double> lengths;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto a = sheet.maybe_number(r, ac);
+        auto l = sheet.maybe_number(r, lc);
+        if (a && l) {
+            ages.push_back(*a);
+            lengths.push_back(*l);
+        }
+    }
+    auto& out = io.out;
+    if (text::iequals(model_name, "all")) {
+        Table t;
+        t.column("model", Table::Align::left)
+            .column("Linf")
+            .column("k")
+            .column("t0")
+            .column("residual sd")
+            .column("AIC")
+            .column("delta AIC");
+        std::vector<GrowthFit> fits;
+        for (auto m :
+             {GrowthModel::von_bertalanffy, GrowthModel::gompertz, GrowthModel::logistic}) {
+            fits.push_back(fit_or_explain(ages, lengths, m));
+        }
+        double best = fits[0].aic();
+        for (const auto& f : fits) {
+            best = std::min(best, f.aic());
+        }
+        for (const auto& f : fits) {
+            t.row({to_string(f.growth.model), text::fixed(f.growth.linf, 2),
+                   text::fixed(f.growth.k, 4), text::fixed(f.growth.t0, 3), text::fixed(f.sigma, 3),
+                   text::fixed(f.aic(), 2), text::fixed(f.aic() - best, 2)});
+        }
+        out << "Growth curves fitted to " << ages.size() << " fish\n\n";
+        t.print(out);
+        return 0;
+    }
+    auto model = parse_growth_model(model_name);
+    auto fit = fit_or_explain(ages, lengths, model);
+    auto ci = fit.intervals(level);
+    out << to_string(model) << " growth from " << fit.n << " fish\n\n";
+    Table t;
+    t.column("", Table::Align::left)
+        .column("estimate")
+        .column("se")
+        .column(percent(level) + " low")
+        .column(percent(level) + " high");
+    std::array<std::string, 3> names{"Linf", "k", "t0"};
+    if (model != GrowthModel::von_bertalanffy) {
+        names = {"Linf", "g", "ti"};
+    }
+    std::array<double, 3> est{fit.growth.linf, fit.growth.k, fit.growth.t0};
+    std::array<int, 3> places{2, 4, 3};
+    for (std::size_t i = 0; i < 3; ++i) {
+        t.row({names[i], text::fixed(est[i], places[i]), text::fixed(fit.se[i], places[i]),
+               text::fixed(ci[i].first, places[i]), text::fixed(ci[i].second, places[i])});
+    }
+    t.print(out);
+    out << "\n  residual sd " << text::fixed(fit.sigma, 3) << ", AIC " << text::fixed(fit.aic(), 2)
+        << ", correlation of Linf and k " << text::fixed(fit.correlation(0, 1), 2) << '\n';
+    if (model == GrowthModel::von_bertalanffy) {
+        out << "  growth performance phi' "
+            << text::fixed(growth_performance(fit.growth.linf, fit.growth.k), 3) << '\n';
+    }
+    out << "\nmean length at age\n";
+    Table m;
+    m.column("age").column("fish").column("mean").column("sd").column("fitted");
+    for (const auto& row : mean_length_at_age(ages, lengths)) {
+        m.row({std::to_string(row.age), std::to_string(row.n), text::fixed(row.mean, 1),
+               row.n > 1 ? text::fixed(row.sd, 1) : "-",
+               text::fixed(fit.growth.length(row.mean_age), 1)});
+    }
+    m.print(out);
+    return 0;
+}
+
+constexpr std::array<Command, 2> commands{{
+    {"growth", "fit a growth curve to aged fish",
+     "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
+     "Fits a growth curve to the length and age of each fish by least squares and prints its\n"
+     "parameters with standard errors and confidence limits, the residual spread, and the\n"
+     "mean length at each age beside the curve at the mean age of those fish.\n\n"
+     "  --model NAME   von bertalanffy (the default), gompertz or logistic; all fits the\n"
+     "                 three and compares them by AIC\n"
+     "  --age COL      the column of ages; age, ring_count or annuli by default\n"
+     "  --length COL   the column of lengths; length, length_cm or tl by default\n"
+     "  --level P      the confidence level of the limits; 0.95\n",
+     growth_command},
+    {"lw", "fit a length weight relationship",
+     "otolithworks lw [--length COL] [--weight COL] [--outliers SD] [--level P] SHEET",
+     "Fits W = a L^b on logarithms to every fish with both a length and a weight, prints the\n"
+     "exponent with its confidence limits and the bias correction for predicting mean weights,\n"
+     "tests the exponent against 3, and lists the fish far enough from the fit to be\n"
+     "mistakes, with the sheet line each came from.\n\n"
+     "  --length COL     the column of lengths; length, length_cm or tl by default\n"
+     "  --weight COL     the column of weights; weight, weight_g or wt by default\n"
+     "  --outliers SD    how many standard errors from the fit make a fish suspect; 3\n"
+     "  --level P        the confidence level of the limits; 0.95\n",
+     lw_command},
+}};
+
+void print_usage(std::ostream& out) {
+    out << "usage: otolithworks COMMAND [OPTIONS] FILE\n\ncommands:\n";
+    for (const auto& c : commands) {
+        out << std::format("  {:<12}{}\n", c.name, c.summary);
+    }
+    out << "\nRun 'otolithworks COMMAND --help' for the options of a command.\n";
+}
+
+}  // namespace
+
+int run(const std::vector<std::string>& words, std::istream& in, std::ostream& out,
+        std::ostream& err) {
+    if (words.empty()) {
+        print_usage(err);
+        return 2;
+    }
+    const std::string& name = words[0];
+    if (name == "help" || name == "--help" || name == "-h") {
+        if (words.size() > 1) {
+            for (const auto& c : commands) {
+                if (c.name == words[1]) {
+                    out << "usage: " << c.usage << "\n\n" << c.details;
+                    return 0;
+                }
+            }
+            err << "otolithworks: no help for '" << words[1] << "', which is not a command\n";
+            print_usage(err);
+            return 2;
+        }
+        print_usage(out);
+        return 0;
+    }
+    if (name == "--version") {
+        out << "otolithworks " << ow::version << '\n';
+        return 0;
+    }
+    for (const auto& c : commands) {
+        if (c.name != name) {
+            continue;
+        }
+        Args args(std::vector<std::string>(words.begin() + 1, words.end()));
+        Streams io{in, out};
+        try {
+            if (args.flag("help")) {
+                out << "usage: " << c.usage << "\n\n" << c.details;
+                return 0;
+            }
+            return c.run(args, io);
+        } catch (const UsageError& e) {
+            err << "otolithworks " << c.name << ": " << e.what() << "\nusage: " << c.usage << '\n';
+            return 2;
+        } catch (const InputError& e) {
+            err << "otolithworks " << c.name << ": " << e.what() << '\n';
+            return 1;
+        } catch (const EstimateError& e) {
+            err << "otolithworks " << c.name << ": " << e.what() << '\n';
+            return 1;
+        }
+    }
+    err << "otolithworks: unknown command '" << name << "'\n";
+    print_usage(err);
+    return 2;
+}
+
+}  // namespace ow::cli
