@@ -1,6 +1,8 @@
 #include "otolithworks/cli.hpp"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -129,4 +131,57 @@ TEST_CASE("growth reports data that cannot support a curve", "[cli]") {
     auto option = run({"growth", "--colour", "red", "-"}, aged());
     CHECK(option.status == 2);
     CHECK_THAT(option.err, ContainsSubstring("unknown option --colour"));
+}
+
+namespace {
+
+const char* aged_sheet =
+    "length,age\n"
+    "20.1,1\n21.5,1\n22.0,1\n23.9,2\n22.4,2\n23.0,1\n24.0,2\n25.1,3\n24.8,3\n25.9,3\n";
+
+}  // namespace
+
+TEST_CASE("alk ages a length sample", "[cli]") {
+    auto dir = std::filesystem::temp_directory_path() / "otolithworks-cli-alk";
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream(dir / "aged.csv") << aged_sheet;
+        std::ofstream(dir / "lengths.csv") << "length,number\n20.5,100\n22.5,40\n24.5,80\n18,10\n";
+    }
+    auto aged = (dir / "aged.csv").string();
+    auto lengths = (dir / "lengths.csv").string();
+    auto r = run({"alk", "--width", "2", "--start", "20", "--key", aged, lengths});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("from 10 aged fish in 3 length classes of 2"));
+    CHECK_THAT(r.out, ContainsSubstring("0.75"));
+    CHECK_THAT(r.out, ContainsSubstring("120.0"));
+    CHECK_THAT(r.out, ContainsSubstring("10 fish are in length classes with no aged fish: 18"));
+    auto filled = run({"alk", "--width", "2", "--start", "20", "--fill", aged, lengths});
+    CHECK_THAT(filled.out, ContainsSubstring("130.0"));
+    CHECK_THAT(filled.out, !ContainsSubstring("no aged fish"));
+    auto one = run({"alk", aged});
+    CHECK(one.status == 2);
+    auto bad_width = run({"alk", "--width", "0", aged, lengths});
+    CHECK(bad_width.status == 2);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("lengths summarises a sample", "[cli]") {
+    std::string s = "length,count\n";
+    int counts[] = {1, 4, 9, 12, 8, 3, 2, 3, 6, 10, 11, 7, 2};
+    for (int i = 0; i < 13; ++i) {
+        s += std::to_string(10 + i) + "," + std::to_string(counts[i]) + "\n";
+    }
+    auto r = run({"lengths", "--mls", "18", "--smooth", "1", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Length frequency of 78 fish"));
+    CHECK_THAT(r.out, ContainsSubstring("modes at 13 20"));
+    CHECK_THAT(r.out, ContainsSubstring("at or above 18"));
+    CHECK_THAT(r.out, ContainsSubstring("100.0"));
+    auto even = run({"lengths", "--smooth", "2", "-"}, s);
+    CHECK(even.status == 2);
+    auto negative = run({"lengths", "-"}, "length,count\n10,-2\n");
+    CHECK(negative.status == 1);
+    auto named = run({"lengths", "--number", "fish", "-"}, s);
+    CHECK(named.status == 1);
 }

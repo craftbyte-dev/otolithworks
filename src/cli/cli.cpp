@@ -1,14 +1,17 @@
 #include "otolithworks/cli.hpp"
 
 #include <array>
+#include <cmath>
 #include <format>
 #include <iterator>
 #include <optional>
 #include <string_view>
 
 #include "args.hpp"
+#include "otolithworks/age_length_key.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
+#include "otolithworks/length_frequency.hpp"
 #include "otolithworks/length_weight.hpp"
 #include "otolithworks/sheet.hpp"
 #include "otolithworks/table.hpp"
@@ -214,7 +217,167 @@ int growth_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 2> commands{{
+LengthClasses classes_of(Args& args) {
+    double width = args.number("width").value_or(1);
+    double start = args.number("start").value_or(0);
+    if (!(width > 0)) {
+        throw UsageError("--width must be a positive class width");
+    }
+    return {start, width};
+}
+
+/// The lengths of a sample sheet and, when it has a column of numbers, how many fish each row
+/// stands for.
+void sample_lengths(const Sheet& sheet, const std::optional<std::string>& number_col,
+                    std::vector<double>& lengths, std::vector<double>& numbers) {
+    auto lc = sheet.need({"length", "length_cm", "length_mm", "total_length", "tl"}, "length");
+    std::optional<std::size_t> nc;
+    if (number_col) {
+        nc = sheet.column({*number_col});
+        if (!nc) {
+            throw InputError("the sheet has no column called " + *number_col);
+        }
+    } else {
+        nc = sheet.column({"number", "count", "numbers", "frequency", "n"});
+    }
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto l = sheet.maybe_number(r, lc);
+        if (!l) {
+            continue;
+        }
+        double n = nc ? sheet.maybe_number(r, *nc).value_or(0) : 1;
+        if (n < 0) {
+            throw InputError("a number of fish cannot be negative", sheet.line(r));
+        }
+        lengths.push_back(*l);
+        numbers.push_back(n);
+    }
+}
+
+int alk_command(Args& args, Streams& io) {
+    auto classes = classes_of(args);
+    bool fill = args.flag("fill");
+    bool show_key = args.flag("key");
+    auto number_col = args.option("number");
+    auto files = args.finish(2, 2);
+    auto aged = load_sheet(files[0], io);
+    auto ac = aged.need({"age", "age_years", "ring_count", "annuli"}, "age");
+    auto lc = aged.need({"length", "length_cm", "length_mm", "total_length", "tl"}, "length");
+    std::vector<double> al;
+    std::vector<int> aa;
+    for (std::size_t r = 0; r < aged.rows(); ++r) {
+        auto l = aged.maybe_number(r, lc);
+        if (!l || aged.cell(r, ac).empty()) {
+            continue;
+        }
+        al.push_back(*l);
+        aa.push_back(aged.integer(r, ac));
+    }
+    auto key = AgeLengthKey::build(al, aa, classes);
+    auto sample = load_sheet(files[1], io);
+    std::vector<double> lengths;
+    std::vector<double> numbers;
+    sample_lengths(sample, number_col, lengths, numbers);
+    auto comp = key.apply(lengths, numbers, fill ? Gaps::nearest : Gaps::leave);
+    auto& out = io.out;
+    out << "Age-length key from " << al.size() << " aged fish in " << key.class_count()
+        << " length classes of " << text::format(classes.width, 2) << "\n";
+    if (show_key) {
+        out << '\n';
+        Table k;
+        k.column("length", Table::Align::left).column("aged");
+        for (int a = key.min_age(); a <= key.max_age(); ++a) {
+            k.column(std::to_string(a));
+        }
+        for (int i = key.first_class(); i < key.first_class() + key.class_count(); ++i) {
+            std::vector<std::string> row{text::format(classes.lower(i), 2),
+                                         text::format(key.aged(i), 0)};
+            for (int a = key.min_age(); a <= key.max_age(); ++a) {
+                double p = key.proportion(i, a);
+                row.push_back(p > 0 ? text::fixed(p, 2) : "");
+            }
+            k.row(row);
+        }
+        k.print(out);
+    }
+    out << "\nage composition of " << text::format(comp.total() + comp.unaged, 1) << " fish\n";
+    Table t;
+    t.column("age").column("numbers").column("proportion").column("se");
+    for (std::size_t i = 0; i < comp.numbers.size(); ++i) {
+        t.row({std::to_string(comp.min_age + static_cast<int>(i)), text::fixed(comp.numbers[i], 1),
+               text::fixed(comp.proportions[i], 4), text::fixed(comp.se[i], 4)});
+    }
+    t.print(out);
+    if (comp.unaged > 0) {
+        out << "\n"
+            << text::format(comp.unaged, 1) << " fish are in length classes with no aged fish:";
+        for (double g : comp.gaps) {
+            out << ' ' << text::format(g, 2);
+        }
+        out << "\nage more fish there, or use --fill to borrow the nearest class's ages\n";
+    }
+    return 0;
+}
+
+int lengths_command(Args& args, Streams& io) {
+    auto classes = classes_of(args);
+    auto number_col = args.option("number");
+    auto mls = args.number("mls");
+    auto window = args.number("smooth").value_or(3);
+    auto files = args.finish(1, 1);
+    if (window != std::floor(window) || window < 1 || static_cast<int>(window) % 2 == 0) {
+        throw UsageError("--smooth takes an odd number of classes, such as 3");
+    }
+    auto sheet = load_sheet(files[0], io);
+    std::vector<double> lengths;
+    std::vector<double> numbers;
+    sample_lengths(sheet, number_col, lengths, numbers);
+    auto f = LengthFrequency::tally(lengths, classes, numbers);
+    auto& out = io.out;
+    out << "Length frequency of " << text::format(f.total(), 1) << " fish\n\n";
+    Table t;
+    t.column("length", Table::Align::left).column("fish").column("percent").column("cumulative");
+    double running = 0;
+    for (int i = f.first(); i <= f.last(); ++i) {
+        running += f.at(i);
+        t.row({text::format(classes.lower(i), 2), text::format(f.at(i), 1),
+               text::fixed(100 * f.at(i) / f.total(), 1),
+               text::fixed(100 * running / f.total(), 1)});
+    }
+    t.print(out);
+    out << "\n  mean " << text::fixed(f.mean(), 2);
+    if (f.total() > 1) {
+        out << ", sd " << text::fixed(f.sd(), 2);
+    }
+    out << ", median " << text::fixed(f.quantile(0.5), 2) << ", 5% to 95% "
+        << text::fixed(f.quantile(0.05), 2) << " to " << text::fixed(f.quantile(0.95), 2) << '\n';
+    auto modes = f.modes(static_cast<int>(window));
+    out << "  modes at";
+    for (double m : modes) {
+        out << ' ' << text::format(m, 2);
+    }
+    out << '\n';
+    if (mls) {
+        out << "  " << text::fixed(100 * f.share_above(*mls), 1) << "% at or above "
+            << text::format(*mls, 2) << '\n';
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 4> commands{{
+    {"alk", "age a length sample with an age-length key",
+     "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
+     "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
+     "uses it to age the length sample in LENGTHS: one fish a row, or numbers at length when\n"
+     "the sheet has a number or count column. Prints the numbers and proportion at each age\n"
+     "with standard errors for the two stages of sampling, and the length classes the key\n"
+     "could not age.\n\n"
+     "  --width W      the width of the length classes; 1\n"
+     "  --start S      where the classes start; 0\n"
+     "  --fill         age fish in classes without aged fish by the nearest class that has some\n"
+     "  --key          print the key itself, the share of each age in each class\n"
+     "  --number COL   the column of numbers at length in LENGTHS\n",
+     alk_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
      "Fits a growth curve to the length and age of each fish by least squares and prints its\n"
@@ -226,6 +389,18 @@ constexpr std::array<Command, 2> commands{{
      "  --length COL   the column of lengths; length, length_cm or tl by default\n"
      "  --level P      the confidence level of the limits; 0.95\n",
      growth_command},
+    {"lengths", "summarise a length sample",
+     "otolithworks lengths [--width W] [--start S] [--number COL] [--mls L] [--smooth N] "
+     "SHEET",
+     "Tallies a length sample into classes and prints the frequency with its cumulative\n"
+     "share, the mean, spread and quantiles, the modes that mark each cohort, and the share\n"
+     "of fish above a minimum landing size.\n\n"
+     "  --width W      the width of the length classes; 1\n"
+     "  --start S      where the classes start; 0\n"
+     "  --number COL   a column of numbers at length, when each row is not one fish\n"
+     "  --mls L        a minimum landing size to report the share above\n"
+     "  --smooth N     the classes of the running mean the modes are found on; 3\n",
+     lengths_command},
     {"lw", "fit a length weight relationship",
      "otolithworks lw [--length COL] [--weight COL] [--outliers SD] [--level P] SHEET",
      "Fits W = a L^b on logarithms to every fish with both a length and a weight, prints the\n"
