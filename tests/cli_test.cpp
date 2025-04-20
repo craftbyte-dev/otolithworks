@@ -185,3 +185,36 @@ TEST_CASE("lengths summarises a sample", "[cli]") {
     auto named = run({"lengths", "--number", "fish", "-"}, s);
     CHECK(named.status == 1);
 }
+
+TEST_CASE("mortality lists the estimators the life history allows", "[cli]") {
+    auto r = run({"mortality", "--max-age", "20", "--linf", "62.5", "--k", "0.21"});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Then tmax"));
+    CHECK_THAT(r.out, ContainsSubstring("0.315"));
+    CHECK_THAT(r.out, ContainsSubstring("Alverson and Carney"));
+    CHECK_THAT(r.out, ContainsSubstring("median of 6 estimates"));
+    auto none = run({"mortality"});
+    CHECK(none.status == 2);
+    auto extra = run({"mortality", "--k", "0.3", "file.csv"});
+    CHECK(extra.status == 2);
+}
+
+TEST_CASE("catchcurve estimates Z three ways", "[cli]") {
+    std::string s = "age,catch\n";
+    for (int a = 1; a <= 10; ++a) {
+        double c = a < 3 ? 200.0 * a : 1000 * std::exp(-0.6 * (a - 3));
+        s += std::to_string(a) + "," + std::to_string(c) + "\n";
+    }
+    auto r = run({"catchcurve", "--m", "0.2", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("over ages 3 to 10"));
+    CHECK_THAT(r.out, ContainsSubstring("regression           0.600  0.000"));
+    CHECK_THAT(r.out, ContainsSubstring("Chapman-Robson"));
+    CHECK_THAT(r.out, ContainsSubstring("F is Z less M"));
+    auto later = run({"catchcurve", "--first", "4", "--last", "8", "-"}, s);
+    CHECK_THAT(later.out, ContainsSubstring("over ages 4 to 8"));
+    auto half = run({"catchcurve", "--first", "3.5", "-"}, s);
+    CHECK(half.status == 2);
+    auto short_limb = run({"catchcurve", "--first", "9", "-"}, s);
+    CHECK(short_limb.status == 1);
+}

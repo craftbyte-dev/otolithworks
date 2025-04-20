@@ -9,11 +9,15 @@
 
 #include "args.hpp"
 #include "otolithworks/age_length_key.hpp"
+#include "otolithworks/catch_curve.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
 #include "otolithworks/length_frequency.hpp"
 #include "otolithworks/length_weight.hpp"
+#include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/sheet.hpp"
+#include "otolithworks/stats.hpp"
+#include "otolithworks/stock.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
 #include "otolithworks/version.hpp"
@@ -364,7 +368,109 @@ int lengths_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 4> commands{{
+int mortality_command(Args& args, Streams& io) {
+    LifeHistory life;
+    if (auto path = args.option("stock")) {
+        auto st = read_stock(*path);
+        life.linf = st.biology.growth.linf;
+        life.k = st.biology.growth.k;
+        life.max_age = st.max_age;
+    }
+    if (auto v = args.number("max-age")) {
+        life.max_age = v;
+    }
+    if (auto v = args.number("linf")) {
+        life.linf = v;
+    }
+    if (auto v = args.number("k")) {
+        life.k = v;
+    }
+    life.temperature = args.number("temperature");
+    life.age_at_maturity = args.number("maturity-age");
+    args.finish(0, 0);
+    auto estimates = estimate_natural_mortality(life);
+    if (estimates.empty()) {
+        throw UsageError("give --max-age, --linf and --k, --k or --maturity-age");
+    }
+    Table t;
+    t.column("method", Table::Align::left).column("M a year").column("annual loss");
+    for (const auto& e : estimates) {
+        t.row({e.method, text::fixed(e.m, 3), text::fixed(100 * (1 - std::exp(-e.m)), 1) + "%"});
+    }
+    io.out << "Natural mortality from life history\n\n";
+    t.print(io.out);
+    io.out << "\n  median of " << estimates.size()
+           << " estimates: M = " << text::fixed(median_m(estimates), 3) << '\n';
+    return 0;
+}
+
+int catchcurve_command(Args& args, Streams& io) {
+    auto first = args.number("first");
+    auto last = args.number("last");
+    auto m = args.number("m");
+    double level = level_of(args);
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto ac = sheet.need({"age"}, "age");
+    auto cc = sheet.need({"catch", "number", "numbers", "count", "n"}, "catch");
+    std::vector<int> ages;
+    std::vector<double> catches;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        ages.push_back(sheet.integer(r, ac));
+        catches.push_back(sheet.maybe_number(r, cc).value_or(0));
+    }
+    auto whole = [](std::optional<double> v) -> std::optional<int> {
+        if (!v) {
+            return std::nullopt;
+        }
+        if (*v != std::floor(*v)) {
+            throw UsageError("ages on the limb are whole years");
+        }
+        return static_cast<int>(*v);
+    };
+    auto limb = descending_limb(ages, catches, whole(first), whole(last));
+    auto plain = catch_curve(ages, catches, limb);
+    auto weighted = catch_curve(ages, catches, limb, true);
+    auto cr = chapman_robson(ages, catches, limb);
+    auto& out = io.out;
+    out << "Catch curve over ages " << limb.first << " to " << limb.last << "\n\n";
+    Table t;
+    t.column("method", Table::Align::left)
+        .column("Z")
+        .column("se")
+        .column(percent(level) + " low")
+        .column(percent(level) + " high");
+    if (m) {
+        t.column("F");
+    }
+    auto row = [&](const std::string& name, double z, double se, double lo, double hi) {
+        std::vector<std::string> cells{name, text::fixed(z, 3), text::fixed(se, 3),
+                                       text::fixed(lo, 3), text::fixed(hi, 3)};
+        if (m) {
+            cells.push_back(text::fixed(z - *m, 3));
+        }
+        t.row(cells);
+    };
+    auto [plo, phi] = plain.interval(level);
+    auto [wlo, whi] = weighted.interval(level);
+    double h = stats::two_sided(level) * cr.se_z;
+    row("regression", plain.z, plain.se_z, plo, phi);
+    row("weighted regression", weighted.z, weighted.se_z, wlo, whi);
+    row("Chapman-Robson", cr.z, cr.se_z, cr.z - h, cr.z + h);
+    t.print(out);
+    out << "\n  " << text::format(cr.fish, 1) << " fish on the limb; survival "
+        << text::fixed(cr.survival, 3) << " a year";
+    if (cr.c_hat > 1) {
+        out << "; the catch is overdispersed, c-hat " << text::fixed(cr.c_hat, 2);
+    }
+    out << '\n';
+    if (m) {
+        out << "  F is Z less M = " << text::format(*m, 3) << '\n';
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 6> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -378,6 +484,17 @@ constexpr std::array<Command, 4> commands{{
      "  --key          print the key itself, the share of each age in each class\n"
      "  --number COL   the column of numbers at length in LENGTHS\n",
      alk_command},
+    {"catchcurve", "estimate total mortality from catch at age",
+     "otolithworks catchcurve [--first AGE] [--last AGE] [--m M] [--level P] SHEET",
+     "Fits the descending limb of a catch at age, from the age with the largest catch to the\n"
+     "oldest age caught unless told otherwise, by regression of log catch on age, by the same\n"
+     "regression weighted toward the well sampled ages, and by Chapman and Robson's estimator\n"
+     "with Smith et al.'s bias correction and its error inflated for overdispersion.\n\n"
+     "  --first AGE   the first age of the limb; the peak by default\n"
+     "  --last AGE    the last age of the limb; the oldest with a catch by default\n"
+     "  --m M         natural mortality, to print F = Z - M\n"
+     "  --level P     the confidence level of the limits; 0.95\n",
+     catchcurve_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
      "Fits a growth curve to the length and age of each fish by least squares and prints its\n"
@@ -412,6 +529,17 @@ constexpr std::array<Command, 4> commands{{
      "  --outliers SD    how many standard errors from the fit make a fish suspect; 3\n"
      "  --level P        the confidence level of the limits; 0.95\n",
      lw_command},
+    {"mortality", "estimate natural mortality from life history",
+     "otolithworks mortality [--stock FILE] [--max-age T] [--linf L --k K] [--temperature C] "
+     "[--maturity-age A]",
+     "Prints every empirical estimate of M that the life history allows, Then et al.'s\n"
+     "recommended maximum age and growth estimators first, with their median.\n\n"
+     "  --stock FILE        take Linf, K and the maximum age from a stock file\n"
+     "  --max-age T         the oldest age seen, in years\n"
+     "  --linf L --k K      von Bertalanffy Linf in centimetres and K a year\n"
+     "  --temperature C     the mean water temperature, for Pauly's estimator\n"
+     "  --maturity-age A    the age at 50% maturity, for Rikhter and Efanov's\n",
+     mortality_command},
 }};
 
 void print_usage(std::ostream& out) {
