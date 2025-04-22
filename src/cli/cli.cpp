@@ -1,5 +1,6 @@
 #include "otolithworks/cli.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -9,6 +10,8 @@
 
 #include "args.hpp"
 #include "otolithworks/age_length_key.hpp"
+#include "otolithworks/age_reading.hpp"
+#include "otolithworks/back_calculation.hpp"
 #include "otolithworks/catch_curve.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
@@ -470,7 +473,144 @@ int catchcurve_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 6> commands{{
+/// The columns of a sheet whose names start with `prefix`, in order, or those named in a
+/// comma separated list.
+std::vector<std::size_t> columns_like(const Sheet& sheet, const std::optional<std::string>& named,
+                                      std::string_view prefix) {
+    std::vector<std::size_t> out;
+    if (named) {
+        for (auto n : text::split(*named, ',')) {
+            auto c = sheet.column({n});
+            if (!c) {
+                throw InputError("the sheet has no column called " + std::string(n));
+            }
+            out.push_back(*c);
+        }
+        return out;
+    }
+    for (std::size_t i = 0; i < sheet.header().size(); ++i) {
+        if (text::istarts_with(column_key(sheet.header()[i]), prefix)) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+int precision_command(Args& args, Streams& io) {
+    auto named = args.option("readers");
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto cols = columns_like(sheet, named, "reader");
+    if (cols.size() < 2) {
+        throw InputError("the sheet needs two or more reader columns (reader_1, reader_2 ...)");
+    }
+    Readings readings;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        std::vector<int> fish;
+        for (auto c : cols) {
+            if (!sheet.cell(r, c).empty()) {
+                fish.push_back(sheet.integer(r, c));
+            }
+        }
+        // An otolith one reader could not age is left out rather than counted as a disagreement.
+        if (fish.size() == cols.size()) {
+            readings.push_back(fish);
+        }
+    }
+    auto p = precision(readings);
+    auto& out = io.out;
+    out << "Age reading precision over " << p.fish << " otoliths read by " << cols.size()
+        << " readers\n\n";
+    out << "  exact agreement   " << text::fixed(100 * p.exact, 1) << "%\n";
+    out << "  within one year   " << text::fixed(100 * p.within_one, 1) << "%\n";
+    out << "  APE               " << text::fixed(p.ape, 2) << "%\n";
+    out << "  CV                " << text::fixed(p.cv, 2) << "%\n";
+    std::vector<int> one;
+    std::vector<int> two;
+    for (const auto& f : readings) {
+        one.push_back(f[0]);
+        two.push_back(f[1]);
+    }
+    const auto& h = sheet.header();
+    out << "\nage bias of " << h[cols[1]] << " against " << h[cols[0]] << "\n";
+    Table t;
+    t.column(h[cols[0]]).column("otoliths").column("mean " + h[cols[1]]).column("se").column("p");
+    for (const auto& row : bias_table(one, two)) {
+        t.row({std::to_string(row.age), std::to_string(row.n), text::fixed(row.mean, 2),
+               row.n > 1 ? text::fixed(row.se, 2) : "-", text::fixed(row.p, 3)});
+    }
+    t.print(out);
+    auto b = bowker(one, two);
+    auto e = evans_hoenig(one, two);
+    out << "\n  Bowker's test        chi-square " << text::fixed(b.chi_square, 2) << " on " << b.df
+        << " df, p = " << text::fixed(b.p, 4) << '\n';
+    out << "  Evans and Hoenig's   chi-square " << text::fixed(e.chi_square, 2) << " on " << e.df
+        << " df, p = " << text::fixed(e.p, 4) << '\n';
+    return 0;
+}
+
+int backcalc_command(Args& args, Streams& io) {
+    auto method = parse_back_calculation(args.option("method").value_or("fraser-lee"));
+    Hatching hatching;
+    hatching.length = args.number("hatch-length").value_or(0);
+    hatching.radius = args.number("hatch-radius").value_or(0);
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto lc = sheet.need({"length", "length_cm", "length_mm", "total_length", "tl"}, "length");
+    auto rc = sheet.need({"radius", "otolith_radius", "edge"}, "otolith radius");
+    auto annuli = columns_like(sheet, std::nullopt, "annulus");
+    if (annuli.empty()) {
+        // Columns named r1, r2 ... as many readers' software writes them.
+        for (std::size_t i = 0; i < sheet.header().size(); ++i) {
+            auto k = column_key(sheet.header()[i]);
+            if (k.size() > 1 && k[0] == 'r' && text::integer(k.substr(1))) {
+                annuli.push_back(i);
+            }
+        }
+    }
+    std::vector<OtolithFish> fish;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        OtolithFish f;
+        f.length = sheet.number(r, lc);
+        f.radius = sheet.number(r, rc);
+        for (auto c : annuli) {
+            if (auto v = sheet.maybe_number(r, c)) {
+                f.annuli.push_back(*v);
+            }
+        }
+        fish.push_back(std::move(f));
+    }
+    auto rel = relate(fish);
+    auto table = back_calculation_table(fish, method, rel, hatching);
+    auto& out = io.out;
+    out << to_string(method) << " back-calculation of " << fish.size() << " fish\n";
+    out << "  length = " << text::fixed(rel.length_on_radius.intercept, 3) << " + "
+        << text::fixed(rel.length_on_radius.slope, 3) << " radius, r squared "
+        << text::fixed(rel.length_on_radius.r_squared, 3) << "\n\n";
+    std::size_t widest = 0;
+    for (const auto& row : table) {
+        widest = std::max(widest, row.means.size());
+    }
+    Table t;
+    t.column("age").column("fish");
+    for (std::size_t i = 1; i <= widest; ++i) {
+        t.column("L" + std::to_string(i));
+    }
+    for (const auto& row : table) {
+        std::vector<std::string> cells{std::to_string(row.age), std::to_string(row.fish)};
+        for (double m : row.means) {
+            cells.push_back(text::fixed(m, 1));
+        }
+        t.row(cells);
+    }
+    t.print(out);
+    if (shows_lee(table)) {
+        out << "\n  lengths at the first annulus fall with age at capture: Lee's phenomenon\n";
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 8> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -484,6 +624,16 @@ constexpr std::array<Command, 6> commands{{
      "  --key          print the key itself, the share of each age in each class\n"
      "  --number COL   the column of numbers at length in LENGTHS\n",
      alk_command},
+    {"backcalc", "back-calculate length at each annulus",
+     "otolithworks backcalc [--method NAME] [--hatch-length L --hatch-radius R] SHEET",
+     "Reads each fish's length at capture, its otolith radius and the radius to each annulus\n"
+     "(columns annulus_1, annulus_2 ... or r1, r2 ...), fits the body to otolith relation of\n"
+     "the sample, and prints the mean back-calculated length at each annulus for the fish of\n"
+     "each age at capture, noting Lee's phenomenon where the first annulus falls with age.\n\n"
+     "  --method NAME     fraser-lee (the default), dahl-lea, sph, bph or bi\n"
+     "  --hatch-length L  the length at hatching, for the biological intercept\n"
+     "  --hatch-radius R  the otolith radius at hatching, for the biological intercept\n",
+     backcalc_command},
     {"catchcurve", "estimate total mortality from catch at age",
      "otolithworks catchcurve [--first AGE] [--last AGE] [--m M] [--level P] SHEET",
      "Fits the descending limb of a catch at age, from the age with the largest catch to the\n"
@@ -540,6 +690,14 @@ constexpr std::array<Command, 6> commands{{
      "  --temperature C     the mean water temperature, for Pauly's estimator\n"
      "  --maturity-age A    the age at 50% maturity, for Rikhter and Efanov's\n",
      mortality_command},
+    {"precision", "compare the ages two or more readers gave",
+     "otolithworks precision [--readers COL,COL...] SHEET",
+     "Compares the ages each reader gave the same otoliths: the share they agree on exactly\n"
+     "and to within a year, the average percent error and coefficient of variation, the age\n"
+     "bias table of the second reader against the first, and Bowker's and Evans and Hoenig's\n"
+     "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
+     "  --readers COL,COL   the reader columns; those starting with reader by default\n",
+     precision_command},
 }};
 
 void print_usage(std::ostream& out) {

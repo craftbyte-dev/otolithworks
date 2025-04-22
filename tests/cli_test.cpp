@@ -218,3 +218,43 @@ TEST_CASE("catchcurve estimates Z three ways", "[cli]") {
     auto short_limb = run({"catchcurve", "--first", "9", "-"}, s);
     CHECK(short_limb.status == 1);
 }
+
+TEST_CASE("precision compares readers", "[cli]") {
+    std::string s =
+        "otolith,reader_1,reader_2\n"
+        "1,3,4\n2,3,4\n3,3,4\n4,3,4\n5,3,4\n6,3,4\n7,4,3\n8,4,3\n9,5,7\n10,5,7\n11,5,7\n"
+        "12,6,6\n13,2,\n";
+    auto r = run({"precision", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("over 12 otoliths read by 2 readers"));
+    CHECK_THAT(r.out, ContainsSubstring("exact agreement   8.3%"));
+    CHECK_THAT(r.out, ContainsSubstring("chi-square 5.00 on 2 df, p = 0.0821"));
+    CHECK_THAT(r.out, ContainsSubstring("age bias of reader_2 against reader_1"));
+    auto named = run({"precision", "--readers", "reader_2,reader_1", "-"}, s);
+    CHECK_THAT(named.out, ContainsSubstring("age bias of reader_1 against reader_2"));
+    auto one = run({"precision", "-"}, "otolith,reader_1\n1,3\n");
+    CHECK(one.status == 1);
+    auto missing = run({"precision", "--readers", "a,b", "-"}, s);
+    CHECK(missing.status == 1);
+}
+
+TEST_CASE("backcalc tabulates lengths at each annulus", "[cli]") {
+    auto radius = [](double l) { return std::to_string(0.05 * (l - 2)); };
+    std::string s = "fish,length,radius,annulus_1,annulus_2,annulus_3\n";
+    s += "a,22," + radius(22) + "," + radius(12) + ",,\n";
+    s += "b,30," + radius(30) + "," + radius(13) + "," + radius(22) + ",\n";
+    s += "c,36," + radius(36) + "," + radius(12) + "," + radius(21) + "," + radius(29) + "\n";
+    s += "d,34," + radius(34) + "," + radius(11) + "," + radius(20) + "," + radius(28) + "\n";
+    auto r = run({"backcalc", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Fraser-Lee back-calculation of 4 fish"));
+    CHECK_THAT(r.out, ContainsSubstring("length = 2.000 + 20.000 radius"));
+    CHECK_THAT(r.out, ContainsSubstring("3     2  11.5  20.5  28.5"));
+    std::string short_names =
+        "length,radius,r1,r2\n22,1.0,0.5,\n30,1.4,0.55,1.0\n36,1.7,0.5,0.95\n";
+    auto rn = run({"backcalc", "--method", "dahl-lea", "-"}, short_names);
+    CHECK(rn.status == 0);
+    CHECK_THAT(rn.out, ContainsSubstring("L2"));
+    auto bad = run({"backcalc", "--method", "guess", "-"}, s);
+    CHECK(bad.status == 1);
+}
