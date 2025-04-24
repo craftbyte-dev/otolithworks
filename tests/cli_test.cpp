@@ -258,3 +258,64 @@ TEST_CASE("backcalc tabulates lengths at each annulus", "[cli]") {
     auto bad = run({"backcalc", "--method", "guess", "-"}, s);
     CHECK(bad.status == 1);
 }
+
+namespace {
+
+/// Writes a file into the temporary directory under a name unique to the test that asks.
+std::string scratch(const std::string& name, const std::string& content) {
+    auto path = std::filesystem::temp_directory_path() / ("otolithworks-cli-" + name);
+    std::ofstream(path, std::ios::binary) << content;
+    return path.string();
+}
+
+const char* whiting_stock =
+    "[stock]\nname = North Shoal whiting\nfirst age = 1\nlast age = 10\nfbar from = 2\n"
+    "fbar to = 5\n"
+    "[growth]\nlinf = 45\nk = 0.3\nt0 = -0.3\n"
+    "[length weight]\na = 0.006\nb = 3.1\n"
+    "[maturity]\nl50 = 22\nl95 = 27\n"
+    "[selectivity]\nl50 = 25\nl95 = 30\n"
+    "[mortality]\nm = 0.2\n";
+
+}  // namespace
+
+TEST_CASE("ypr tabulates per recruit values and reference points", "[cli]") {
+    auto path = scratch("ypr.ini", whiting_stock);
+    auto r = run({"ypr", "--fmax", "1", "--step", "0.25", "--schedule", path});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Per recruit analysis of North Shoal whiting"));
+    CHECK_THAT(r.out, ContainsSubstring("10+"));
+    CHECK_THAT(r.out, ContainsSubstring("1.00"));
+    CHECK_THAT(r.out, ContainsSubstring("Fmax"));
+    CHECK_THAT(r.out, ContainsSubstring("F0.1"));
+    CHECK_THAT(r.out, ContainsSubstring("F40%"));
+    auto typo = scratch("ypr-typo.ini", std::string(whiting_stock) + "[growth curve]\nlinfx = 3\n");
+    auto w = run({"ypr", typo});
+    CHECK_THAT(w.out, ContainsSubstring("warning: the stock file's line"));
+    auto bad = run({"ypr", "--step", "0", path});
+    CHECK(bad.status == 2);
+    std::filesystem::remove(path);
+    std::filesystem::remove(typo);
+}
+
+TEST_CASE("maturity fits an ogive to fish or to groups", "[cli]") {
+    std::string fish = "length,mature\n";
+    const char* flags[] = {"I", "I",      "i",   "0", "M", "no", "1",
+                           "I", "mature", "yes", "0", "M", "m",  "1"};
+    double lengths[] = {20, 22, 22, 24, 24, 26, 26, 26, 28, 28, 30, 30, 32, 34};
+    for (int i = 0; i < 14; ++i) {
+        fish += std::to_string(lengths[i]) + "," + flags[i] + "\n";
+    }
+    auto r = run({"maturity", "-"}, fish);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("from 14 fish at 8 lengths"));
+    CHECK_THAT(r.out, ContainsSubstring("L50"));
+    auto grouped =
+        run({"maturity", "--age", "-"}, "age,mature,fish\n1,1,10\n2,3,10\n3,7,10\n4,9,10\n");
+    CHECK(grouped.status == 0);
+    CHECK_THAT(grouped.out, ContainsSubstring("A50 2.50"));
+    CHECK_THAT(grouped.out, ContainsSubstring("from 40 fish at 4 ages"));
+    auto unknown = run({"maturity", "-"}, "length,mature\n20,spent?\n");
+    CHECK(unknown.status == 1);
+    CHECK_THAT(unknown.err, ContainsSubstring("line 2"));
+}

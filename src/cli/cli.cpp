@@ -18,6 +18,8 @@
 #include "otolithworks/length_frequency.hpp"
 #include "otolithworks/length_weight.hpp"
 #include "otolithworks/natural_mortality.hpp"
+#include "otolithworks/ogive.hpp"
+#include "otolithworks/per_recruit.hpp"
 #include "otolithworks/sheet.hpp"
 #include "otolithworks/stats.hpp"
 #include "otolithworks/stock.hpp"
@@ -610,7 +612,152 @@ int backcalc_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 8> commands{{
+void warn_unused(const Stock& st, std::ostream& out) {
+    for (const auto& u : st.unused) {
+        out << "warning: the stock file's " << u << " is not a setting otolithworks reads\n";
+    }
+}
+
+void print_schedule(const AgeSchedule& s, std::ostream& out) {
+    Table t;
+    t.column("age")
+        .column("catch wt")
+        .column("stock wt")
+        .column("maturity")
+        .column("selectivity")
+        .column("M");
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        int age = s.first_age + static_cast<int>(i);
+        bool plus = s.plus_group && i + 1 == s.size();
+        t.row({std::to_string(age) + (plus ? "+" : ""), text::fixed(s.catch_weight[i], 1),
+               text::fixed(s.stock_weight[i], 1), text::fixed(s.maturity[i], 3),
+               text::fixed(s.selectivity[i], 3), text::fixed(s.m[i], 3)});
+    }
+    t.print(out);
+}
+
+int ypr_command(Args& args, Streams& io) {
+    double top = args.number("fmax").value_or(2);
+    double step = args.number("step").value_or(0.1);
+    bool show = args.flag("schedule");
+    auto files = args.finish(1, 1);
+    if (!(top > 0) || !(step > 0)) {
+        throw UsageError("--fmax and --step must be positive");
+    }
+    auto st = read_stock(files[0]);
+    auto& out = io.out;
+    warn_unused(st, out);
+    const auto& s = st.schedule;
+    out << "Per recruit analysis of " << st.name << "\n";
+    if (show) {
+        out << '\n';
+        print_schedule(s, out);
+    }
+    out << '\n';
+    Table t;
+    t.column("F").column("yield/R").column("catch/R").column("SSB/R").column("SPR");
+    int steps = static_cast<int>(std::floor(top / step + 1e-9));
+    for (int i = 0; i <= steps; ++i) {
+        auto r = per_recruit(s, step * i);
+        t.row({text::fixed(r.f, 2), text::fixed(r.yield, 2), text::fixed(r.catch_numbers, 4),
+               text::fixed(r.ssb, 1), text::fixed(r.spr, 3)});
+    }
+    t.print(out);
+    out << "\nreference points\n";
+    Table ref;
+    ref.column("", Table::Align::left).column("F").column("yield/R").column("SPR");
+    auto add = [&](const std::string& name, double f) {
+        auto r = per_recruit(s, f);
+        ref.row({name, text::fixed(f, 3), text::fixed(r.yield, 2), text::fixed(r.spr, 3)});
+    };
+    if (auto fmax = f_max(s)) {
+        add("Fmax", *fmax);
+    } else {
+        ref.row({"Fmax", "none", "", ""});
+    }
+    try {
+        add("F0.1", f_01(s));
+    } catch (const EstimateError&) {
+        ref.row({"F0.1", "none", "", ""});
+    }
+    for (double target : {0.40, 0.35, 0.30, 0.20}) {
+        std::string name = "F" + text::format(100 * target, 0) + "%";
+        try {
+            add(name, f_spr(s, target));
+        } catch (const EstimateError&) {
+            ref.row({name, "none", "", ""});
+        }
+    }
+    ref.print(out);
+    return 0;
+}
+
+/// Reads a maturity flag the way field sheets write it: 1 or 0, yes or no, mature or
+/// immature, or a stage code where I is immature and anything else is mature.
+int maturity_flag(std::string_view cell, int line) {
+    auto c = text::lower(text::trim(cell));
+    if (c == "1" || c == "yes" || c == "y" || c == "mature" || c == "m") {
+        return 1;
+    }
+    if (c == "0" || c == "no" || c == "n" || c == "immature" || c == "i") {
+        return 0;
+    }
+    throw InputError("cannot read '" + std::string(cell) + "' as mature or immature", line);
+}
+
+int maturity_command(Args& args, Streams& io) {
+    bool by_age = args.flag("age");
+    double level = level_of(args);
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto xc =
+        by_age ? sheet.need({"age"}, "age")
+               : sheet.need({"length", "length_cm", "length_mm", "total_length", "tl"}, "length");
+    auto mc = sheet.need({"mature", "maturity", "mat"}, "maturity");
+    auto total = sheet.column({"fish", "total", "n", "count"});
+    Ogive o;
+    double fish = 0;
+    if (total) {
+        std::vector<double> x;
+        std::vector<double> y;
+        std::vector<double> n;
+        for (std::size_t r = 0; r < sheet.rows(); ++r) {
+            x.push_back(sheet.number(r, xc));
+            y.push_back(sheet.number(r, mc));
+            n.push_back(sheet.number(r, *total));
+            fish += n.back();
+        }
+        o = fit_ogive(x, y, n);
+    } else {
+        std::vector<double> x;
+        std::vector<int> m;
+        for (std::size_t r = 0; r < sheet.rows(); ++r) {
+            if (sheet.cell(r, mc).empty()) {
+                continue;
+            }
+            x.push_back(sheet.number(r, xc));
+            m.push_back(maturity_flag(sheet.cell(r, mc), sheet.line(r)));
+        }
+        o = fit_ogive(x, m);
+        fish = static_cast<double>(x.size());
+    }
+    auto [lo, hi] = o.x50_interval(level);
+    std::string x = by_age ? "A" : "L";
+    auto& out = io.out;
+    out << "Maturity ogive from " << text::format(fish, 0) << " fish at " << o.groups << " "
+        << (by_age ? "ages" : "lengths") << "\n\n";
+    out << "  logit(p) = " << text::fixed(o.a, 4) << " + " << text::fixed(o.b, 4) << " "
+        << (by_age ? "age" : "length") << '\n';
+    out << "  " << x << "50 " << text::fixed(o.x50(), 2) << " (se " << text::fixed(o.se_x50(), 2)
+        << ", " << percent(level) << " " << text::fixed(lo, 2) << " to " << text::fixed(hi, 2)
+        << ")\n";
+    out << "  " << x << "25 " << text::fixed(o.x_at(0.25), 2) << ", " << x << "75 "
+        << text::fixed(o.x_at(0.75), 2) << ", " << x << "95 " << text::fixed(o.x95(), 2) << '\n';
+    out << "  deviance " << text::fixed(o.deviance, 2) << " on " << o.groups - 2 << " df\n";
+    return 0;
+}
+
+constexpr std::array<Command, 10> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -679,6 +826,14 @@ constexpr std::array<Command, 8> commands{{
      "  --outliers SD    how many standard errors from the fit make a fish suspect; 3\n"
      "  --level P        the confidence level of the limits; 0.95\n",
      lw_command},
+    {"maturity", "fit a maturity ogive", "otolithworks maturity [--age] [--level P] SHEET",
+     "Fits a logistic maturity ogive by binomial regression to fish recorded one a row as\n"
+     "mature or not (1 or 0, yes or no, M or I), or to rows of mature fish out of a total at\n"
+     "each length when the sheet has a fish or total column, and prints L50 with its\n"
+     "confidence limits, L25, L75 and L95.\n\n"
+     "  --age       fit against age instead of length\n"
+     "  --level P   the confidence level of the limits on L50; 0.95\n",
+     maturity_command},
     {"mortality", "estimate natural mortality from life history",
      "otolithworks mortality [--stock FILE] [--max-age T] [--linf L --k K] [--temperature C] "
      "[--maturity-age A]",
@@ -698,6 +853,15 @@ constexpr std::array<Command, 8> commands{{
      "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
      "  --readers COL,COL   the reader columns; those starting with reader by default\n",
      precision_command},
+    {"ypr", "work out yield and spawning stock per recruit",
+     "otolithworks ypr [--fmax F] [--step S] [--schedule] STOCK",
+     "Works out yield, catch numbers and spawning stock biomass per recruit over a range of\n"
+     "F from the stock file's biology, then the reference points Fmax, F0.1 and the F that\n"
+     "leaves 40, 35, 30 and 20 percent of the unfished spawning stock per recruit.\n\n"
+     "  --fmax F      the highest F of the table; 2\n"
+     "  --step S      the step between rows; 0.1\n"
+     "  --schedule    also print the weights, maturity, selectivity and M at age\n",
+     ypr_command},
 }};
 
 void print_usage(std::ostream& out) {
