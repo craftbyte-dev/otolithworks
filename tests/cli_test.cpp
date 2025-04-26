@@ -319,3 +319,41 @@ TEST_CASE("maturity fits an ogive to fish or to groups", "[cli]") {
     CHECK(unknown.status == 1);
     CHECK_THAT(unknown.err, ContainsSubstring("line 2"));
 }
+
+TEST_CASE("sr fits and compares the relations", "[cli]") {
+    std::string s = "year,ssb,recruits\n";
+    const double e[] = {0.3, -0.2, 0.1, -0.4, 0.2, -0.1, 0.4, -0.3, 0.0, 0.1};
+    int i = 0;
+    for (double x : {20.0, 35.0, 50.0, 70.0, 90.0, 120.0, 150.0, 180.0, 220.0, 260.0}) {
+        double r = 8 * x / (1 + 0.006 * x) * std::exp(0.5 * e[i]);
+        s += std::to_string(2010 + i) + "," + std::to_string(x) + "," + std::to_string(r) + "\n";
+        ++i;
+    }
+    auto r = run({"sr", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("over 10 years"));
+    CHECK_THAT(r.out, ContainsSubstring("Beverton-Holt"));
+    CHECK_THAT(r.out, ContainsSubstring("hockey stick"));
+    CHECK_THAT(r.out, ContainsSubstring("lowest AIC"));
+    CHECK_THAT(r.out, ContainsSubstring("2019"));
+    auto one = run({"sr", "--model", "ricker", "-"}, s);
+    CHECK_THAT(one.out, !ContainsSubstring("lowest AIC"));
+    auto hockey = run({"sr", "--model", "hockey", "-"}, s);
+    CHECK_THAT(hockey.out, ContainsSubstring("candidate for Blim"));
+}
+
+TEST_CASE("msy needs a recruitment relation", "[cli]") {
+    auto without = scratch("msy-none.ini", whiting_stock);
+    auto none = run({"msy", without});
+    CHECK(none.status == 1);
+    CHECK_THAT(none.err, ContainsSubstring("no [recruitment] section"));
+    auto with = scratch(
+        "msy.ini", std::string(whiting_stock) + "[recruitment]\nsteepness = 0.75\nr0 = 50000\n");
+    auto r = run({"msy", with});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Fmsy"));
+    CHECK_THAT(r.out, ContainsSubstring("steepness         0.750"));
+    CHECK_THAT(r.out, ContainsSubstring("equilibrium by F"));
+    std::filesystem::remove(without);
+    std::filesystem::remove(with);
+}

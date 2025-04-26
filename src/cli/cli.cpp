@@ -13,6 +13,7 @@
 #include "otolithworks/age_reading.hpp"
 #include "otolithworks/back_calculation.hpp"
 #include "otolithworks/catch_curve.hpp"
+#include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
 #include "otolithworks/length_frequency.hpp"
@@ -20,6 +21,7 @@
 #include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/ogive.hpp"
 #include "otolithworks/per_recruit.hpp"
+#include "otolithworks/recruitment.hpp"
 #include "otolithworks/sheet.hpp"
 #include "otolithworks/stats.hpp"
 #include "otolithworks/stock.hpp"
@@ -757,7 +759,114 @@ int maturity_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 10> commands{{
+int sr_command(Args& args, Streams& io) {
+    auto model_name = args.option("model").value_or("all");
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto sc = sheet.need({"ssb", "spawning_stock", "spawners"}, "spawning stock");
+    auto rc = sheet.need({"recruits", "recruitment", "r"}, "recruitment");
+    auto yc = sheet.column({"year"});
+    std::vector<double> ssb;
+    std::vector<double> rec;
+    std::vector<std::string> years;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto s = sheet.maybe_number(r, sc);
+        auto n = sheet.maybe_number(r, rc);
+        if (s && n) {
+            ssb.push_back(*s);
+            rec.push_back(*n);
+            years.push_back(yc ? std::string(sheet.cell(r, *yc)) : std::to_string(r + 1));
+        }
+    }
+    std::vector<Recruitment> models;
+    if (text::iequals(model_name, "all")) {
+        models = {Recruitment::beverton_holt, Recruitment::ricker, Recruitment::hockey_stick};
+    } else {
+        models = {parse_recruitment(model_name)};
+    }
+    std::vector<RecruitmentFit> fits;
+    for (auto m : models) {
+        fits.push_back(fit_recruitment(ssb, rec, m));
+    }
+    auto& out = io.out;
+    out << "Stock and recruitment over " << ssb.size() << " years\n\n";
+    Table t;
+    t.column("model", Table::Align::left)
+        .column("a")
+        .column("b")
+        .column("sigma")
+        .column("rho")
+        .column("AIC");
+    for (const auto& f : fits) {
+        t.row({to_string(f.relation.model), text::format(f.relation.a, 6),
+               text::format(f.relation.b, 8), text::fixed(f.sigma, 3), text::fixed(f.rho, 3),
+               text::fixed(f.aic(), 2)});
+    }
+    t.print(out);
+    const auto& best = *std::min_element(
+        fits.begin(), fits.end(), [](const auto& x, const auto& y) { return x.aic() < y.aic(); });
+    if (fits.size() > 1) {
+        out << "\n  lowest AIC: " << to_string(best.relation.model) << '\n';
+    }
+    if (best.relation.model == Recruitment::hockey_stick) {
+        out << "  break point " << text::format(best.relation.b, 1) << ", a candidate for Blim\n";
+    }
+    out << "\nresiduals of the " << to_string(best.relation.model) << " fit\n";
+    Table r;
+    r.column("year", Table::Align::left)
+        .column("ssb")
+        .column("recruits")
+        .column("fitted")
+        .column("log residual");
+    for (std::size_t i = 0; i < ssb.size(); ++i) {
+        r.row({years[i], text::format(ssb[i], 1), text::format(rec[i], 1),
+               text::fixed(best.relation.recruits(ssb[i]), 1), text::fixed(best.residuals[i], 3)});
+    }
+    r.print(out);
+    return 0;
+}
+
+int msy_command(Args& args, Streams& io) {
+    double cap = args.number("fcap").value_or(3);
+    auto files = args.finish(1, 1);
+    auto st = read_stock(files[0]);
+    auto& out = io.out;
+    warn_unused(st, out);
+    if (!st.recruitment) {
+        throw InputError("the stock file has no [recruitment] section to find MSY with");
+    }
+    const auto& sr = *st.recruitment;
+    auto m = msy(st.schedule, sr, cap);
+    double phi0 = per_recruit(st.schedule, 0).ssb;
+    out << "Equilibrium yield of " << st.name << " with " << to_string(sr.model)
+        << " recruitment\n\n";
+    Table t;
+    t.column("", Table::Align::left).column("value");
+    t.row({"Fmsy", text::fixed(m.f_msy, 3)});
+    t.row({"MSY", text::fixed(m.msy, 1)});
+    t.row({"Bmsy (SSB)", text::fixed(m.b_msy, 1)});
+    t.row({"B0 (SSB)", text::fixed(m.b0, 1)});
+    t.row({"Bmsy / B0", text::fixed(m.b_msy_over_b0(), 3)});
+    t.row({"SPR at Fmsy", text::fixed(per_recruit(st.schedule, m.f_msy).spr, 3)});
+    t.row({"Fcrash", m.f_crash ? text::fixed(*m.f_crash, 3) : "none"});
+    if (sr.model == Recruitment::beverton_holt) {
+        t.row({"steepness", text::fixed(sr.steepness(phi0), 3)});
+    }
+    t.print(out);
+    out << "\nequilibrium by F\n";
+    Table e;
+    e.column("F").column("recruits").column("SSB").column("yield");
+    for (double times : {0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
+        double x = times * m.f_msy;
+        auto q = equilibrium(st.schedule, sr, x);
+        e.row({text::fixed(x, 3), text::fixed(q.recruits, 1), text::fixed(q.ssb, 1),
+               text::fixed(q.yield, 1)});
+    }
+    e.print(out);
+    return 0;
+}
+
+constexpr std::array<Command, 12> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -845,6 +954,12 @@ constexpr std::array<Command, 10> commands{{
      "  --temperature C     the mean water temperature, for Pauly's estimator\n"
      "  --maturity-age A    the age at 50% maturity, for Rikhter and Efanov's\n",
      mortality_command},
+    {"msy", "find MSY and its reference points", "otolithworks msy [--fcap F] STOCK",
+     "Combines the stock file's per recruit biology with its [recruitment] relation into\n"
+     "equilibrium recruitment, spawning stock and yield at each F, and prints Fmsy, MSY,\n"
+     "Bmsy, the unfished stock B0, Fcrash and a table of the equilibrium around Fmsy.\n\n"
+     "  --fcap F   the highest F searched; 3\n",
+     msy_command},
     {"precision", "compare the ages two or more readers gave",
      "otolithworks precision [--readers COL,COL...] SHEET",
      "Compares the ages each reader gave the same otoliths: the share they agree on exactly\n"
@@ -853,6 +968,12 @@ constexpr std::array<Command, 10> commands{{
      "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
      "  --readers COL,COL   the reader columns; those starting with reader by default\n",
      precision_command},
+    {"sr", "fit stock-recruitment relations", "otolithworks sr [--model NAME|all] SHEET",
+     "Fits Beverton-Holt, Ricker and hockey stick relations with lognormal errors to the\n"
+     "spawning stock and recruitment of each year, compares them by AIC, and prints the log\n"
+     "residuals of the best with their spread and lag one autocorrelation.\n\n"
+     "  --model NAME   beverton-holt, ricker or hockey-stick; all by default\n",
+     sr_command},
     {"ypr", "work out yield and spawning stock per recruit",
      "otolithworks ypr [--fmax F] [--step S] [--schedule] STOCK",
      "Works out yield, catch numbers and spawning stock biomass per recruit over a range of\n"
