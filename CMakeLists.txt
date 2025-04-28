@@ -19,6 +19,7 @@ include(cmake/Sanitizers.cmake)
 
 add_library(otolithworks_core
   src/age_length_key.cpp
+  src/age_matrix.cpp
   src/age_reading.cpp
   src/back_calculation.cpp
   src/baranov.cpp
