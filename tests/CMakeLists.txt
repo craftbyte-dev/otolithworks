@@ -34,7 +34,8 @@ add_executable(otolithworks_tests
   stats_test.cpp
   stock_test.cpp
   tagging_test.cpp
-  text_test.cpp)
+  text_test.cpp
+  vpa_test.cpp)
 target_link_libraries(otolithworks_tests PRIVATE otolithworks::cli Catch2::Catch2WithMain)
 target_include_directories(otolithworks_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cli)
 otolithworks_warnings(otolithworks_tests)
