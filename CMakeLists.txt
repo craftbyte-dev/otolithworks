@@ -43,6 +43,7 @@ add_library(otolithworks_core
   src/table.cpp
   src/tagging.cpp
   src/text.cpp
+  src/tuning.cpp
   src/vpa.cpp)
 add_library(otolithworks::core ALIAS otolithworks_core)
 configure_file(cmake/templates/version.hpp.in
