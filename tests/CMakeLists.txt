@@ -30,6 +30,7 @@ add_executable(otolithworks_tests
   per_recruit_test.cpp
   recruitment_test.cpp
   regression_test.cpp
+  retrospective_test.cpp
   sheet_test.cpp
   stats_test.cpp
   stock_test.cpp

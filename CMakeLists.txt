@@ -37,6 +37,7 @@ add_library(otolithworks_core
   src/per_recruit.cpp
   src/recruitment.cpp
   src/regression.cpp
+  src/retrospective.cpp
   src/sheet.cpp
   src/stats.cpp
   src/stock.cpp
