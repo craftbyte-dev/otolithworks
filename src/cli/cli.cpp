@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <iterator>
 #include <optional>
@@ -10,6 +11,7 @@
 
 #include "args.hpp"
 #include "otolithworks/age_length_key.hpp"
+#include "otolithworks/age_matrix.hpp"
 #include "otolithworks/age_reading.hpp"
 #include "otolithworks/back_calculation.hpp"
 #include "otolithworks/catch_curve.hpp"
@@ -22,12 +24,15 @@
 #include "otolithworks/ogive.hpp"
 #include "otolithworks/per_recruit.hpp"
 #include "otolithworks/recruitment.hpp"
+#include "otolithworks/retrospective.hpp"
 #include "otolithworks/sheet.hpp"
 #include "otolithworks/stats.hpp"
 #include "otolithworks/stock.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
+#include "otolithworks/tuning.hpp"
 #include "otolithworks/version.hpp"
+#include "otolithworks/vpa.hpp"
 
 namespace ow::cli {
 
@@ -866,7 +871,187 @@ int msy_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 12> commands{{
+/// A matrix shaped like `shape` holding the stock schedule's value at each age in every year.
+AgeMatrix by_age(const AgeMatrix& shape, const std::vector<double>& values) {
+    AgeMatrix out = constant_like(shape, 0);
+    for (int y = shape.first_year(); y <= shape.last_year(); ++y) {
+        for (int a = shape.first_age(); a <= shape.last_age(); ++a) {
+            out.at(y, a) = values[static_cast<std::size_t>(a - shape.first_age())];
+        }
+    }
+    return out;
+}
+
+void check_ages(const Stock& st, const AgeMatrix& catches) {
+    const auto& s = st.schedule;
+    if (s.first_age != catches.first_age() || s.last_age() != catches.last_age() ||
+        s.plus_group != catches.plus_group()) {
+        throw InputError("the stock file's ages (" + std::to_string(s.first_age) + " to " +
+                         std::to_string(s.last_age()) + (s.plus_group ? "+" : "") +
+                         ") do not match the catch's (" + std::to_string(catches.first_age()) +
+                         " to " + std::to_string(catches.last_age()) +
+                         (catches.plus_group() ? "+" : "") + ")");
+    }
+}
+
+/// An index given on the command line as FILE or FILE@TIMING.
+AbundanceIndex index_from(const std::string& spec) {
+    AbundanceIndex idx;
+    std::string path = spec;
+    auto at = spec.rfind('@');
+    if (at != std::string::npos) {
+        auto t = text::number(spec.substr(at + 1));
+        if (!t) {
+            throw UsageError("--index takes FILE or FILE@TIMING, not " + spec);
+        }
+        idx.timing = *t;
+        path = spec.substr(0, at);
+    }
+    idx.values = AgeMatrix::read(path);
+    idx.name = std::filesystem::path(path).stem().string();
+    return idx;
+}
+
+/// The matrix in a file when one is named, or the schedule's values by age.
+AgeMatrix matrix_or(const std::optional<std::string>& path, const AgeMatrix& shape,
+                    const std::vector<double>& schedule) {
+    if (!path) {
+        return by_age(shape, schedule);
+    }
+    auto m = AgeMatrix::read(*path);
+    if (!m.same_shape(shape)) {
+        throw InputError(*path + " does not cover the catch's years and ages");
+    }
+    return m;
+}
+
+void print_matrix(const AgeMatrix& m, int places, std::ostream& out) {
+    Table t;
+    t.column("year", Table::Align::left);
+    for (int a = m.first_age(); a <= m.last_age(); ++a) {
+        t.column(std::to_string(a) + (m.plus_group() && a == m.last_age() ? "+" : ""));
+    }
+    for (int y = m.first_year(); y <= m.last_year(); ++y) {
+        std::vector<std::string> row{std::to_string(y)};
+        for (double v : m.year(y)) {
+            row.push_back(text::fixed(v, places));
+        }
+        t.row(row);
+    }
+    t.print(out);
+}
+
+int vpa_command(Args& args, Streams& io) {
+    auto stock_path = args.option("stock");
+    if (!stock_path) {
+        throw UsageError("give the stock file with --stock");
+    }
+    std::vector<AbundanceIndex> indices;
+    while (auto spec = args.option("index")) {
+        indices.push_back(index_from(*spec));
+    }
+    auto m_path = args.option("m");
+    auto weights_path = args.option("weights");
+    auto maturity_path = args.option("maturity");
+    auto terminal = args.number("terminal-f");
+    int peels = static_cast<int>(args.number("retro").value_or(0));
+    bool pope = args.flag("pope");
+    bool matrices = args.flag("matrices");
+    auto files = args.finish(1, 1);
+    auto st = read_stock(*stock_path);
+    auto catches = AgeMatrix::read(files[0]);
+    check_ages(st, catches);
+    auto& out = io.out;
+    warn_unused(st, out);
+    auto m = matrix_or(m_path, catches, st.schedule.m);
+    auto weights = matrix_or(weights_path, catches, st.schedule.stock_weight);
+    auto maturity = matrix_or(maturity_path, catches, st.schedule.maturity);
+
+    TuningOptions o;
+    o.vpa.pope = pope;
+    if (terminal) {
+        if (!(*terminal > 0)) {
+            throw UsageError("--terminal-f must be positive");
+        }
+        for (double s : st.schedule.selectivity) {
+            o.vpa.terminal_f.push_back(std::max(*terminal * s, 1e-4));
+        }
+    }
+    Vpa v;
+    std::optional<TunedVpa> tuned;
+    if (indices.empty()) {
+        if (!terminal) {
+            throw UsageError("give --terminal-f, or one or more --index files to tune to");
+        }
+        v = vpa(catches, m, o.vpa);
+    } else {
+        tuned = tune(catches, m, indices, o);
+        v = tuned->vpa;
+    }
+    double fb = st.schedule.f_before_spawning;
+    double mb = st.schedule.m_before_spawning;
+    auto ssb = v.ssb(weights, maturity, m, fb, mb);
+    auto fbar = v.fbar(st.fbar_from, st.fbar_to);
+    auto rec = v.recruits();
+    auto landed = catches.totals();
+    out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
+        << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
+    if (tuned) {
+        out << "  tuned to " << indices.size() << (indices.size() == 1 ? " index" : " indices")
+            << " in " << tuned->iterations << " iterations"
+            << (tuned->converged ? "" : ", without converging") << '\n';
+    }
+    out << '\n';
+    Table t;
+    t.column("year", Table::Align::left)
+        .column("recruits age " + std::to_string(catches.first_age()))
+        .column("SSB")
+        .column("F" + std::to_string(st.fbar_from) + "-" + std::to_string(st.fbar_to))
+        .column("catch");
+    for (std::size_t i = 0; i < ssb.size(); ++i) {
+        t.row({std::to_string(catches.first_year() + static_cast<int>(i)), text::fixed(rec[i], 0),
+               text::fixed(ssb[i], 0), text::fixed(fbar[i], 3), text::fixed(landed[i], 0)});
+    }
+    t.print(out);
+    if (tuned) {
+        out << "\ncatchability by index and age (log q)\n";
+        Table q;
+        q.column("index", Table::Align::left);
+        for (int a = catches.first_age(); a <= catches.last_age(); ++a) {
+            q.column(std::to_string(a));
+        }
+        for (std::size_t i = 0; i < indices.size(); ++i) {
+            std::vector<std::string> row{indices[i].name};
+            for (double lq : tuned->log_q[i]) {
+                row.push_back(std::isnan(lq) ? "" : text::fixed(lq, 2));
+            }
+            q.row(row);
+        }
+        q.print(out);
+    }
+    if (matrices) {
+        out << "\nnumbers at age\n";
+        print_matrix(v.n, 0, out);
+        out << "\nfishing mortality at age\n";
+        print_matrix(v.f, 3, out);
+    }
+    if (peels > 0) {
+        if (!tuned) {
+            throw UsageError("--retro needs an index to tune each peel to");
+        }
+        Biomass b{weights, maturity, fb, mb, st.fbar_from, st.fbar_to};
+        auto r = retrospective(catches, m, indices, o, b, peels);
+        out << "\nretrospective over " << peels << " peels, Mohn's rho\n";
+        out << "  SSB " << text::fixed(r.rho_ssb, 3) << ", F-bar " << text::fixed(r.rho_fbar, 3)
+            << ", recruits " << text::fixed(r.rho_recruits, 3) << '\n';
+        if (std::fabs(r.rho_ssb) > 0.2 || std::fabs(r.rho_fbar) > 0.2) {
+            out << "  a rho beyond 0.2 points to a retrospective pattern worth looking into\n";
+        }
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 13> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -974,6 +1159,25 @@ constexpr std::array<Command, 12> commands{{
      "residuals of the best with their spread and lag one autocorrelation.\n\n"
      "  --model NAME   beverton-holt, ricker or hockey-stick; all by default\n",
      sr_command},
+    {"vpa", "reconstruct the stock from its catch at age",
+     "otolithworks vpa --stock STOCK (--terminal-f F | --index FILE[@TIMING] ...) [OPTIONS] "
+     "CATCH",
+     "Runs a virtual population analysis back through the catch at age in CATCH, a sheet of\n"
+     "year by age. With one or more indices of abundance at age it chooses the final year's F\n"
+     "so the analysis agrees with them; with --terminal-f alone it takes that F at full\n"
+     "selection and the stock file's selectivity. M, stock weights and maturity come from the\n"
+     "stock file unless given as matrices of their own. Prints recruitment, spawning stock,\n"
+     "F-bar over the stock file's ages and the catch by year.\n\n"
+     "  --stock FILE         the stock file, for ages, M, weights, maturity and F-bar ages\n"
+     "  --index FILE@T       an index at age taken a share T through the year; 0.5 by default\n"
+     "  --terminal-f F       the final year's F at full selection, without tuning\n"
+     "  --m FILE             M by year and age\n"
+     "  --weights FILE       stock weights by year and age\n"
+     "  --maturity FILE      maturity by year and age\n"
+     "  --pope               use Pope's approximation\n"
+     "  --matrices           also print the numbers and F at age\n"
+     "  --retro N            run a retrospective of N peels and print Mohn's rho\n",
+     vpa_command},
     {"ypr", "work out yield and spawning stock per recruit",
      "otolithworks ypr [--fmax F] [--step S] [--schedule] STOCK",
      "Works out yield, catch numbers and spawning stock biomass per recruit over a range of\n"

@@ -357,3 +357,106 @@ TEST_CASE("msy needs a recruitment relation", "[cli]") {
     std::filesystem::remove(without);
     std::filesystem::remove(with);
 }
+
+namespace {
+
+/// A stock of ages 1 to 6+ fished for ten years, written as the files the vpa command reads.
+struct Assessment {
+    std::string stock;
+    std::string catches;
+    std::string survey;
+};
+
+Assessment assessment(const std::string& tag) {
+    const int years = 10;
+    const double sel[] = {0.1, 0.4, 0.8, 1.0, 1.0, 1.0};
+    double n[years][6];
+    double f[years][6];
+    for (int y = 0; y < years; ++y) {
+        double effort = 0.4 + 0.05 * ((y * 7) % 5);
+        for (int a = 0; a < 6; ++a) {
+            f[y][a] = effort * sel[a];
+        }
+        f[y][4] = (f[y][1] + f[y][2] + f[y][3]) / 3;
+        f[y][5] = f[y][4];
+        n[y][0] = 1000 + 300 * ((y * 3) % 4);
+    }
+    for (int a = 1; a < 6; ++a) {
+        n[0][a] = 700.0 / (a + 1);
+    }
+    std::string c = "year,1,2,3,4,5,6+\n";
+    std::string s = "year,1,2,3,4\n";
+    for (int y = 0; y < years; ++y) {
+        c += std::to_string(2012 + y);
+        s += std::to_string(2012 + y);
+        for (int a = 0; a < 6; ++a) {
+            double z = f[y][a] + 0.2;
+            c += "," + std::to_string(f[y][a] / z * n[y][a] * (1 - std::exp(-z)));
+            if (a < 4) {
+                s += "," + std::to_string(0.004 * n[y][a] * std::exp(-0.5 * z));
+            }
+        }
+        c += "\n";
+        s += "\n";
+        if (y + 1 < years) {
+            for (int a = 1; a < 5; ++a) {
+                n[y + 1][a] = n[y][a - 1] * std::exp(-(f[y][a - 1] + 0.2));
+            }
+            n[y + 1][5] =
+                n[y][4] * std::exp(-(f[y][4] + 0.2)) + n[y][5] * std::exp(-(f[y][5] + 0.2));
+        }
+    }
+    std::string stock =
+        "[stock]\nname = Test Bank haddock\nfirst age = 1\nlast age = 6\nfbar from = 2\n"
+        "fbar to = 4\n[growth]\nlinf = 60\nk = 0.25\n[length weight]\na = 0.01\nb = 3\n"
+        "[maturity]\na50 = 2\na95 = 3\n[at age]\nmaturity = 0 0.5 1 1 1 1\n"
+        "selectivity = 0.1 0.4 0.8 1 1 1\n[mortality]\nm = 0.2\n";
+    return {scratch(tag + "-stock.ini", stock), scratch(tag + "-catch.csv", c),
+            scratch(tag + "-survey.csv", s)};
+}
+
+}  // namespace
+
+TEST_CASE("vpa reconstructs a stock tuned to a survey", "[cli]") {
+    auto files = assessment("vpa");
+    auto r = run({"vpa", "--stock", files.stock, "--index", files.survey + "@0.5", "--matrices",
+                  files.catches});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Virtual population analysis of Test Bank haddock"));
+    CHECK_THAT(r.out, ContainsSubstring("tuned to 1 index in"));
+    CHECK_THAT(r.out, ContainsSubstring("recruits age 1"));
+    CHECK_THAT(r.out, ContainsSubstring("F2-4"));
+    CHECK_THAT(r.out, ContainsSubstring("catchability by index and age"));
+    CHECK_THAT(r.out, ContainsSubstring("-5.52"));
+    CHECK_THAT(r.out, ContainsSubstring("fishing mortality at age"));
+    auto retro = run(
+        {"vpa", "--stock", files.stock, "--index", files.survey, "--retro", "3", files.catches});
+    CHECK(retro.status == 0);
+    CHECK_THAT(retro.out, ContainsSubstring("Mohn's rho"));
+    CHECK_THAT(retro.out, ContainsSubstring("SSB 0.000"));
+}
+
+TEST_CASE("vpa without an index runs from a terminal F", "[cli]") {
+    auto files = assessment("vpa-terminal");
+    auto r = run({"vpa", "--stock", files.stock, "--terminal-f", "0.5", "--pope", files.catches});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("by Pope's approximation"));
+    auto neither = run({"vpa", "--stock", files.stock, files.catches});
+    CHECK(neither.status == 2);
+    auto no_stock = run({"vpa", files.catches});
+    CHECK(no_stock.status == 2);
+    auto retro =
+        run({"vpa", "--stock", files.stock, "--terminal-f", "0.5", "--retro", "2", files.catches});
+    CHECK(retro.status == 2);
+    auto bad_timing =
+        run({"vpa", "--stock", files.stock, "--index", files.survey + "@soon", files.catches});
+    CHECK(bad_timing.status == 2);
+}
+
+TEST_CASE("vpa refuses a stock whose ages differ from the catch", "[cli]") {
+    auto files = assessment("vpa-ages");
+    auto other = scratch("vpa-ages-other.ini", whiting_stock);
+    auto r = run({"vpa", "--stock", other, "--terminal-f", "0.5", files.catches});
+    CHECK(r.status == 1);
+    CHECK_THAT(r.err, ContainsSubstring("do not match the catch's (1 to 6+)"));
+}
