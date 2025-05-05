@@ -114,3 +114,21 @@ TEST_CASE("stock files with missing or impossible values", "[stock]") {
     spawn.replace(spawn.find("spawning = 0.25"), 15, "spawning = 1.2");
     CHECK_THROWS_AS(ow::load_stock(Ini::parse(spawn)), ow::InputError);
 }
+
+TEST_CASE("a stock's units turn its sums into tonnes", "[stock]") {
+    auto st = ow::load_stock(Ini::parse(whiting));
+    CHECK(st.count == ow::units::Count::thousands);
+    CHECK(st.weight_unit == ow::units::Weight::g);
+    CHECK(st.tonnes(1200 * 450.0) == Approx(540));
+    CHECK(st.linf_cm() == 45);
+    auto text = whiting;
+    text.replace(text.find("[growth]"), 8,
+                 "length unit = mm\nweight unit = kg\nnumbers = millions\n[growth]");
+    text.replace(text.find("linf = 45"), 9, "linf = 450");
+    auto mm = ow::load_stock(Ini::parse(text));
+    CHECK(mm.linf_cm() == Approx(45));
+    CHECK(mm.tonnes(2) == Approx(2000));
+    auto bad = whiting;
+    bad.replace(bad.find("[growth]"), 8, "weight unit = stone\n[growth]");
+    CHECK_THROWS_WITH(ow::load_stock(Ini::parse(bad)), ContainsSubstring("unknown weight unit"));
+}

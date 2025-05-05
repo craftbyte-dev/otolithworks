@@ -31,6 +31,7 @@
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
 #include "otolithworks/tuning.hpp"
+#include "otolithworks/units.hpp"
 #include "otolithworks/version.hpp"
 #include "otolithworks/vpa.hpp"
 
@@ -384,7 +385,7 @@ int mortality_command(Args& args, Streams& io) {
     LifeHistory life;
     if (auto path = args.option("stock")) {
         auto st = read_stock(*path);
-        life.linf = st.biology.growth.linf;
+        life.linf = st.linf_cm();
         life.k = st.biology.growth.k;
         life.max_age = st.max_age;
     }
@@ -848,9 +849,9 @@ int msy_command(Args& args, Streams& io) {
     Table t;
     t.column("", Table::Align::left).column("value");
     t.row({"Fmsy", text::fixed(m.f_msy, 3)});
-    t.row({"MSY", text::fixed(m.msy, 1)});
-    t.row({"Bmsy (SSB)", text::fixed(m.b_msy, 1)});
-    t.row({"B0 (SSB)", text::fixed(m.b0, 1)});
+    t.row({"MSY t", text::fixed(st.tonnes(m.msy), 0)});
+    t.row({"Bmsy t (SSB)", text::fixed(st.tonnes(m.b_msy), 0)});
+    t.row({"B0 t (SSB)", text::fixed(st.tonnes(m.b0), 0)});
     t.row({"Bmsy / B0", text::fixed(m.b_msy_over_b0(), 3)});
     t.row({"SPR at Fmsy", text::fixed(per_recruit(st.schedule, m.f_msy).spr, 3)});
     t.row({"Fcrash", m.f_crash ? text::fixed(*m.f_crash, 3) : "none"});
@@ -860,12 +861,12 @@ int msy_command(Args& args, Streams& io) {
     t.print(out);
     out << "\nequilibrium by F\n";
     Table e;
-    e.column("F").column("recruits").column("SSB").column("yield");
+    e.column("F").column("recruits").column("SSB t").column("yield t");
     for (double times : {0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
         double x = times * m.f_msy;
         auto q = equilibrium(st.schedule, sr, x);
-        e.row({text::fixed(x, 3), text::fixed(q.recruits, 1), text::fixed(q.ssb, 1),
-               text::fixed(q.yield, 1)});
+        e.row({text::fixed(x, 3), text::fixed(q.recruits, 0), text::fixed(st.tonnes(q.ssb), 0),
+               text::fixed(st.tonnes(q.yield), 0)});
     }
     e.print(out);
     return 0;
@@ -994,6 +995,7 @@ int vpa_command(Args& args, Streams& io) {
     auto fbar = v.fbar(st.fbar_from, st.fbar_to);
     auto rec = v.recruits();
     auto landed = catches.totals();
+    auto landed_weight = catches.totals(by_age(catches, st.schedule.catch_weight));
     out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
         << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
     if (tuned) {
@@ -1001,16 +1003,18 @@ int vpa_command(Args& args, Streams& io) {
             << " in " << tuned->iterations << " iterations"
             << (tuned->converged ? "" : ", without converging") << '\n';
     }
-    out << '\n';
+    out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
     Table t;
     t.column("year", Table::Align::left)
         .column("recruits age " + std::to_string(catches.first_age()))
-        .column("SSB")
+        .column("SSB t")
         .column("F" + std::to_string(st.fbar_from) + "-" + std::to_string(st.fbar_to))
-        .column("catch");
+        .column("catch")
+        .column("catch t");
     for (std::size_t i = 0; i < ssb.size(); ++i) {
         t.row({std::to_string(catches.first_year() + static_cast<int>(i)), text::fixed(rec[i], 0),
-               text::fixed(ssb[i], 0), text::fixed(fbar[i], 3), text::fixed(landed[i], 0)});
+               text::fixed(st.tonnes(ssb[i]), 0), text::fixed(fbar[i], 3),
+               text::fixed(landed[i], 0), text::fixed(st.tonnes(landed_weight[i]), 0)});
     }
     t.print(out);
     if (tuned) {

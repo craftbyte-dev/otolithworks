@@ -8,6 +8,7 @@
 #include "otolithworks/ini.hpp"
 #include "otolithworks/per_recruit.hpp"
 #include "otolithworks/recruitment.hpp"
+#include "otolithworks/units.hpp"
 
 namespace ow {
 
@@ -26,6 +27,16 @@ struct Stock {
     int fbar_from = 0;
     int fbar_to = 0;
     std::optional<double> max_age;
+    /// The units of lengths (Linf and the ogives), weights (the length weight relation and the
+    /// tables at age) and numbers (catches and recruitment). By default cm, g and thousands.
+    units::Length length_unit = units::Length::cm;
+    units::Weight weight_unit = units::Weight::g;
+    units::Count count = units::Count::thousands;
+
+    /// Tonnes in a sum of numbers times weights in the stock's units.
+    double tonnes(double numbers_times_weight) const;
+    /// Linf in centimetres, as the empirical estimators of M want it.
+    double linf_cm() const;
     /// Keys in the file nothing read, as Ini::unused reports them.
     std::vector<std::string> unused;
 };

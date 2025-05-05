@@ -352,7 +352,8 @@ TEST_CASE("msy needs a recruitment relation", "[cli]") {
     auto r = run({"msy", with});
     CHECK(r.status == 0);
     CHECK_THAT(r.out, ContainsSubstring("Fmsy"));
-    CHECK_THAT(r.out, ContainsSubstring("steepness         0.750"));
+    CHECK_THAT(r.out, ContainsSubstring("MSY t"));
+    CHECK_THAT(r.out, ContainsSubstring("steepness     0.750"));
     CHECK_THAT(r.out, ContainsSubstring("equilibrium by F"));
     std::filesystem::remove(without);
     std::filesystem::remove(with);
@@ -415,6 +416,12 @@ Assessment assessment(const std::string& tag) {
             scratch(tag + "-survey.csv", s)};
 }
 
+void forget(const Assessment& a) {
+    for (const auto& p : {a.stock, a.catches, a.survey}) {
+        std::filesystem::remove(p);
+    }
+}
+
 }  // namespace
 
 TEST_CASE("vpa reconstructs a stock tuned to a survey", "[cli]") {
@@ -434,6 +441,9 @@ TEST_CASE("vpa reconstructs a stock tuned to a survey", "[cli]") {
     CHECK(retro.status == 0);
     CHECK_THAT(retro.out, ContainsSubstring("Mohn's rho"));
     CHECK_THAT(retro.out, ContainsSubstring("SSB 0.000"));
+    CHECK_THAT(r.out, ContainsSubstring("numbers in thousands, biomass in tonnes"));
+    CHECK_THAT(r.out, ContainsSubstring("SSB t"));
+    forget(files);
 }
 
 TEST_CASE("vpa without an index runs from a terminal F", "[cli]") {
@@ -459,4 +469,6 @@ TEST_CASE("vpa refuses a stock whose ages differ from the catch", "[cli]") {
     auto r = run({"vpa", "--stock", other, "--terminal-f", "0.5", files.catches});
     CHECK(r.status == 1);
     CHECK_THAT(r.err, ContainsSubstring("do not match the catch's (1 to 6+)"));
+    forget(files);
+    std::filesystem::remove(other);
 }

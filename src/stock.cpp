@@ -75,6 +75,15 @@ Stock load_stock(const Ini& ini) {
     Stock st;
     const auto& stock = need_section(ini, "stock");
     st.name = Ini::text(stock, "name").value_or("stock");
+    if (auto u = Ini::text(stock, "length unit")) {
+        st.length_unit = units::parse_length(*u);
+    }
+    if (auto u = Ini::text(stock, "weight unit")) {
+        st.weight_unit = units::parse_weight(*u);
+    }
+    if (auto u = Ini::text(stock, "numbers")) {
+        st.count = units::parse_count(*u);
+    }
     auto& b = st.biology;
     b.first_age = whole(Ini::number(stock, "first age").value_or(1), stock, "first age");
     b.last_age = whole(Ini::need(stock, "last age"), stock, "last age");
@@ -154,6 +163,14 @@ Stock load_stock(const Ini& ini) {
     }
     st.unused = ini.unused();
     return st;
+}
+
+double Stock::tonnes(double numbers_times_weight) const {
+    return units::tonnes(numbers_times_weight, count, weight_unit);
+}
+
+double Stock::linf_cm() const {
+    return units::convert(biology.growth.linf, length_unit, units::Length::cm);
 }
 
 Stock read_stock(const std::filesystem::path& path) {
