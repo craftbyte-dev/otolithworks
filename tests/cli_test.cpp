@@ -461,6 +461,7 @@ TEST_CASE("vpa without an index runs from a terminal F", "[cli]") {
     auto bad_timing =
         run({"vpa", "--stock", files.stock, "--index", files.survey + "@soon", files.catches});
     CHECK(bad_timing.status == 2);
+    forget(files);
 }
 
 TEST_CASE("vpa refuses a stock whose ages differ from the catch", "[cli]") {

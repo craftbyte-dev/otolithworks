@@ -28,6 +28,7 @@ add_executable(otolithworks_tests
   ogive_test.cpp
   optimize_test.cpp
   per_recruit_test.cpp
+  production_test.cpp
   recruitment_test.cpp
   regression_test.cpp
   retrospective_test.cpp
