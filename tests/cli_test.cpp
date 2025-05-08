@@ -473,3 +473,28 @@ TEST_CASE("vpa refuses a stock whose ages differ from the catch", "[cli]") {
     forget(files);
     std::filesystem::remove(other);
 }
+
+TEST_CASE("production fits a biomass model to catch and an index", "[cli]") {
+    const double catches[] = {200, 400, 700, 1000, 1300, 1500, 1500, 1400, 1200,
+                              900, 700, 600, 600,  650,  700,  750,  800,  800};
+    double b = 12000;
+    std::string s = "year,catch,cpue\n";
+    for (int i = 0; i < 18; ++i) {
+        std::string idx = i == 4 ? "" : std::to_string(0.0004 * b);
+        s += std::to_string(2000 + i) + "," + std::to_string(catches[i]) + "," + idx + "\n";
+        b += 0.45 * b * (1 - b / 12000) - catches[i];
+    }
+    auto r = run({"production", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Schaefer production model fitted to 17 years"));
+    CHECK_THAT(r.out, ContainsSubstring("MSY"));
+    CHECK_THAT(r.out, ContainsSubstring("B1 / K (fixed)"));
+    CHECK_THAT(r.out, ContainsSubstring("replacement yield"));
+    auto pt = run({"production", "--model", "pt", "--shape", "0.5", "--depletion", "free", "-"}, s);
+    CHECK(pt.status == 0);
+    CHECK_THAT(pt.out, ContainsSubstring("shape"));
+    auto wrong = run({"production", "--shape", "0.5", "-"}, s);
+    CHECK(wrong.status == 2);
+    auto bad = run({"production", "--depletion", "most", "-"}, s);
+    CHECK(bad.status == 2);
+}

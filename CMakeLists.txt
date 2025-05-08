@@ -36,6 +36,7 @@ add_library(otolithworks_core
   src/optimize.cpp
   src/per_recruit.cpp
   src/production.cpp
+  src/production_fit.cpp
   src/recruitment.cpp
   src/regression.cpp
   src/retrospective.cpp

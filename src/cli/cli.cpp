@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string_view>
 
@@ -23,6 +24,7 @@
 #include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/ogive.hpp"
 #include "otolithworks/per_recruit.hpp"
+#include "otolithworks/production_fit.hpp"
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/retrospective.hpp"
 #include "otolithworks/sheet.hpp"
@@ -1055,7 +1057,92 @@ int vpa_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 13> commands{{
+int production_command(Args& args, Streams& io) {
+    ProductionOptions o;
+    o.model = parse_production(args.option("model").value_or("schaefer"));
+    if (auto shape = args.number("shape")) {
+        if (o.model != Production::pella_tomlinson) {
+            throw UsageError("--shape belongs to the pella-tomlinson model");
+        }
+        if (!(*shape > 0)) {
+            throw UsageError("--shape must be positive");
+        }
+        o.shape = *shape;
+    }
+    if (auto d = args.option("depletion")) {
+        if (text::iequals(*d, "free")) {
+            o.depletion = std::nullopt;
+        } else if (auto v = text::number(*d)) {
+            o.depletion = *v;
+        } else {
+            throw UsageError("--depletion takes a share of K or 'free'");
+        }
+    }
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto yc = sheet.need({"year"}, "year");
+    auto cc = sheet.need({"catch", "landings", "catch_t"}, "catch");
+    auto ic = sheet.need({"index", "cpue", "survey"}, "index");
+    std::vector<int> years;
+    std::vector<double> catches;
+    std::vector<double> index;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        years.push_back(sheet.integer(r, yc));
+        catches.push_back(sheet.number(r, cc));
+        index.push_back(
+            sheet.maybe_number(r, ic).value_or(std::numeric_limits<double>::quiet_NaN()));
+    }
+    auto fit = fit_production(catches, index, o);
+    int parameters = 2 + (o.depletion ? 0 : 1);
+    auto& out = io.out;
+    out << to_string(o.model) << " production model fitted to " << fit.n << " years of index, "
+        << years.front() << " to " << years.back() << "\n\n";
+    Table t;
+    t.column("", Table::Align::left).column("value");
+    t.row({"r", text::fixed(fit.model.r, 4)});
+    t.row({"K", text::fixed(fit.model.k, 0)});
+    if (o.model == Production::pella_tomlinson) {
+        t.row({"shape", text::fixed(fit.model.p, 3)});
+    }
+    t.row({"q", text::format(fit.q, 8)});
+    t.row({"B1 / K" + std::string(o.depletion ? " (fixed)" : ""), text::fixed(fit.depletion, 3)});
+    t.row({"MSY", text::fixed(fit.model.msy(), 0)});
+    t.row({"Bmsy", text::fixed(fit.model.b_msy(), 0)});
+    t.row({"Fmsy", text::fixed(fit.model.f_msy(), 4)});
+    t.row({"log residual sd", text::fixed(fit.sigma, 3)});
+    t.row({"AIC", text::fixed(fit.aic(parameters), 2)});
+    t.print(out);
+    if (fit.crashed > 0) {
+        out << "\n  in " << fit.crashed
+            << " years the catch was more than the fitted stock could yield\n";
+    }
+    out << "\nby year\n";
+    Table y;
+    y.column("year", Table::Align::left)
+        .column("catch")
+        .column("biomass")
+        .column("B/Bmsy")
+        .column("F/Fmsy")
+        .column("index")
+        .column("fitted")
+        .column("residual");
+    auto b = fit.b_ratio();
+    auto f = fit.f_ratio(catches);
+    for (std::size_t i = 0; i < years.size(); ++i) {
+        bool seen = !std::isnan(index[i]);
+        y.row({std::to_string(years[i]), text::format(catches[i], 1),
+               text::fixed(fit.biomass[i], 0), text::fixed(b[i], 2), text::fixed(f[i], 2),
+               seen ? text::format(index[i], 4) : "", text::format(fit.q * fit.biomass[i], 4),
+               seen ? text::fixed(fit.residuals[i], 3) : ""});
+    }
+    y.print(out);
+    out << "\n  next year's biomass " << text::fixed(fit.biomass.back(), 0)
+        << ", replacement yield " << text::fixed(fit.model.replacement_yield(fit.biomass.back()), 0)
+        << '\n';
+    return 0;
+}
+
+constexpr std::array<Command, 14> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1157,6 +1244,17 @@ constexpr std::array<Command, 13> commands{{
      "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
      "  --readers COL,COL   the reader columns; those starting with reader by default\n",
      precision_command},
+    {"production", "fit a surplus production model to catch and an index",
+     "otolithworks production [--model NAME] [--shape P] [--depletion D|free] SHEET",
+     "Fits a biomass dynamic model to a catch series and an index of abundance (a survey or a\n"
+     "standardised catch rate; years without one may be left blank) and prints r, K, MSY and\n"
+     "the reference points, with biomass and exploitation against Bmsy and Fmsy by year and\n"
+     "the yield that would hold next year's biomass steady.\n\n"
+     "  --model NAME        schaefer (the default), fox or pella-tomlinson\n"
+     "  --shape P           the pella-tomlinson shape; 1 is the Schaefer curve\n"
+     "  --depletion D       the first year's biomass as a share of K; 1 by default, or free\n"
+     "                      to estimate it\n",
+     production_command},
     {"sr", "fit stock-recruitment relations", "otolithworks sr [--model NAME|all] SHEET",
      "Fits Beverton-Holt, Ricker and hockey stick relations with lognormal errors to the\n"
      "spawning stock and recruitment of each year, compares them by AIC, and prints the log\n"
