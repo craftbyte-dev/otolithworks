@@ -17,6 +17,7 @@ add_executable(otolithworks_tests
   baranov_test.cpp
   catch_curve_test.cpp
   cli_test.cpp
+  cpue_test.cpp
   equilibrium_test.cpp
   growth_fit_test.cpp
   growth_test.cpp

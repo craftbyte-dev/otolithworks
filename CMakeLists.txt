@@ -24,6 +24,7 @@ add_library(otolithworks_core
   src/back_calculation.cpp
   src/baranov.cpp
   src/catch_curve.cpp
+  src/cpue.cpp
   src/equilibrium.cpp
   src/growth.cpp
   src/growth_fit.cpp
