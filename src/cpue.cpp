@@ -27,8 +27,8 @@ std::vector<std::string> levels_of(std::span<const CpueRecord> records, std::siz
 
 }  // namespace
 
-CpueIndex standardise(std::span<const CpueRecord> records,
-                      const std::vector<std::string>& factors) {
+CpueIndex standardise(std::span<const CpueRecord> records, const std::vector<std::string>& factors,
+                      bool delta) {
     CpueIndex out;
     std::vector<CpueRecord> positive;
     std::map<int, std::pair<double, double>> raw;
@@ -137,7 +137,14 @@ CpueIndex standardise(std::span<const CpueRecord> records,
         }
         out.years.push_back(yr);
         out.nominal.push_back(raw[yr].first / raw[yr].second);
-        out.standardised.push_back(std::exp(lp) * correction);
+        // The chance of a catch by year is the share of records that had one, which is what
+        // a binomial model on year alone estimates, and which a year of no empty hauls cannot
+        // drive to infinity as a model on every factor would.
+        double present = share[yr].first / share[yr].second;
+        out.standardised.push_back(std::exp(lp) * correction * (delta ? present : 1));
+        if (delta) {
+            out.presence.push_back(present);
+        }
         out.se_log.push_back(std::sqrt(var * s2));
         out.positive_share.push_back(share[yr].first / share[yr].second);
         nominal_mean += out.nominal.back() / static_cast<double>(years.size());

@@ -103,3 +103,33 @@ TEST_CASE("standardisations that cannot be fitted", "[cpue]") {
     std::vector<CpueRecord> mismatched{{2020, {"a", "spring"}, 10, 1}};
     CHECK_THROWS_AS(ow::standardise(mismatched, {"vessel"}), ow::InputError);
 }
+
+TEST_CASE("the delta model counts the empty hauls", "[cpue]") {
+    auto records = logbook(0);
+    // A few hauls catch nothing in the early years, and a third of them in the last two.
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        bool empty = records[i].year >= 2021 ? i % 3 == 0 : i % 9 == 0;
+        if (empty) {
+            records[i].catch_weight = 0;
+        }
+    }
+    auto plain = ow::standardise(records, {"vessel", "month"});
+    auto delta = ow::standardise(records, {"vessel", "month"}, true);
+    REQUIRE(delta.presence.size() == 5);
+    CHECK(plain.presence.empty());
+    CHECK(delta.presence[0] > delta.presence[4]);
+    CHECK(delta.presence[4] < 0.8);
+    CHECK(delta.presence[4] == Approx(delta.positive_share[4]));
+    CHECK(delta.standardised[4] / delta.standardised[0] <
+          plain.standardised[4] / plain.standardised[0]);
+}
+
+TEST_CASE("the delta model without empty hauls changes nothing", "[cpue]") {
+    auto records = logbook(0.2);
+    auto plain = ow::standardise(records, {"vessel", "month"});
+    auto delta = ow::standardise(records, {"vessel", "month"}, true);
+    for (std::size_t i = 0; i < plain.years.size(); ++i) {
+        CHECK(delta.standardised[i] == Approx(plain.standardised[i]));
+        CHECK(delta.presence[i] == 1);
+    }
+}

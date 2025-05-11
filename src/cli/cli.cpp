@@ -16,6 +16,7 @@
 #include "otolithworks/age_reading.hpp"
 #include "otolithworks/back_calculation.hpp"
 #include "otolithworks/catch_curve.hpp"
+#include "otolithworks/cpue.hpp"
 #include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
@@ -1142,7 +1143,86 @@ int production_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 14> commands{{
+int cpue_command(Args& args, Streams& io) {
+    auto factor_list = args.option("factors");
+    bool delta = args.flag("delta");
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto yc = sheet.need({"year"}, "year");
+    auto cc = sheet.need({"catch", "catch_kg", "landings"}, "catch");
+    auto ec = sheet.need({"effort", "hours", "days", "hauls"}, "effort");
+    std::vector<std::string> factors;
+    std::vector<std::size_t> fc;
+    if (factor_list) {
+        for (auto f : text::split(*factor_list, ',')) {
+            auto c = sheet.column({f});
+            if (!c) {
+                throw InputError("the sheet has no column called " + std::string(f));
+            }
+            factors.emplace_back(f);
+            fc.push_back(*c);
+        }
+    }
+    std::vector<CpueRecord> records;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        CpueRecord rec;
+        rec.year = sheet.integer(r, yc);
+        rec.catch_weight = sheet.number(r, cc);
+        rec.effort = sheet.number(r, ec);
+        for (auto c : fc) {
+            rec.levels.emplace_back(sheet.cell(r, c));
+        }
+        records.push_back(std::move(rec));
+    }
+    auto idx = standardise(records, factors, delta);
+    auto& out = io.out;
+    out << "Catch rate standardised over " << idx.records << " records with a catch";
+    if (!factors.empty()) {
+        out << ", by year and " << *factor_list;
+    }
+    out << '\n';
+    out << "  residual sd " << text::fixed(idx.sigma, 3) << ", r squared "
+        << text::fixed(idx.r_squared, 3);
+    if (idx.zeros > 0) {
+        out << ", " << idx.zeros << " records caught nothing"
+            << (delta ? " and are modelled by the delta model" : " and are left out");
+    }
+    out << "\n\n";
+    Table t;
+    t.column("year", Table::Align::left).column("nominal").column("standardised").column("cv");
+    if (delta) {
+        t.column("presence");
+    }
+    t.column("positive");
+    for (std::size_t i = 0; i < idx.years.size(); ++i) {
+        std::vector<std::string> row{std::to_string(idx.years[i]), text::fixed(idx.nominal[i], 3),
+                                     text::fixed(idx.standardised[i], 3),
+                                     text::fixed(idx.cv[i], 3)};
+        if (delta) {
+            row.push_back(text::fixed(idx.presence[i], 3));
+        }
+        row.push_back(text::fixed(idx.positive_share[i], 3));
+        t.row(row);
+    }
+    t.print(out);
+    if (!idx.effects.empty()) {
+        out << "\neffects on log catch rate, against the first level of each factor\n";
+        Table e;
+        e.column("factor", Table::Align::left)
+            .column("level", Table::Align::left)
+            .column("effect")
+            .column("se")
+            .column("multiplier");
+        for (const auto& f : idx.effects) {
+            e.row({f.factor, f.level, text::fixed(f.coefficient, 3),
+                   f.se > 0 ? text::fixed(f.se, 3) : "-", text::fixed(std::exp(f.coefficient), 3)});
+        }
+        e.print(out);
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 15> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1177,6 +1257,16 @@ constexpr std::array<Command, 14> commands{{
      "  --m M         natural mortality, to print F = Z - M\n"
      "  --level P     the confidence level of the limits; 0.95\n",
      catchcurve_command},
+    {"cpue", "standardise a catch rate index from logbooks",
+     "otolithworks cpue [--factors COL,COL...] [--delta] SHEET",
+     "Fits log(catch / effort) to year and the factors named, such as vessel, month and area,\n"
+     "and prints the nominal and standardised indices by year, each scaled to a mean of one,\n"
+     "with the CV of the standardised index and the effect of each factor level. A change in\n"
+     "the fleet's make up that the raw catch rate hides shows as a gap between the two.\n\n"
+     "  --factors COL,COL   the columns to standardise for\n"
+     "  --delta             multiply in the chance of a catch in each year, so the records\n"
+     "                      that caught nothing count (the delta-lognormal index)\n",
+     cpue_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
      "Fits a growth curve to the length and age of each fish by least squares and prints its\n"

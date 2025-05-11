@@ -40,16 +40,22 @@ struct CpueIndex {
     std::size_t records = 0;
     /// Records left out of the lognormal model because they caught nothing.
     std::size_t zeros = 0;
-    /// The share of records that caught something, by year (all ones when no delta model).
+    /// The share of records that caught something, by year.
     std::vector<double> positive_share;
+    /// With the delta model, the chance that a record catches anything, by year; empty
+    /// otherwise.
+    std::vector<double> presence;
 };
 
 /// Standardises by the log-linear model log(catch / effort) = year + factors, fitted by least
 /// squares, with factors coded against their first level. The index for a year is the model's
 /// prediction at the first level of every factor, with the lognormal bias correction. Records
-/// that caught nothing are left out and counted. Throws ow::EstimateError when a year or level
-/// has no positive record, or a factor is confounded with the years, and ow::InputError for an
-/// effort that is not positive or levels that do not match the factor names.
-CpueIndex standardise(std::span<const CpueRecord> records, const std::vector<std::string>& factors);
+/// that caught nothing are left out and counted, unless `delta` is set: then the chance of a
+/// catch in each year, from a binomial model on year, multiplies the index, as the
+/// delta-lognormal model does for a fishery with many empty hauls. Throws ow::EstimateError
+/// when a year or level has no positive record, or a factor is confounded with the years, and
+/// ow::InputError for an effort that is not positive or levels that do not match the names.
+CpueIndex standardise(std::span<const CpueRecord> records, const std::vector<std::string>& factors,
+                      bool delta = false);
 
 }  // namespace ow

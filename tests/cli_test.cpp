@@ -498,3 +498,36 @@ TEST_CASE("production fits a biomass model to catch and an index", "[cli]") {
     auto bad = run({"production", "--depletion", "most", "-"}, s);
     CHECK(bad.status == 2);
 }
+
+TEST_CASE("cpue standardises a logbook", "[cli]") {
+    const double abundance[] = {1.0, 0.85, 0.7, 0.6, 0.5};
+    const char* vessels[] = {"Morning Star", "Kittiwake", "Northern Light"};
+    std::string s = "year,vessel,month,catch,effort\n";
+    int k = 0;
+    for (int y = 0; y < 5; ++y) {
+        for (int v = 0; v < 3; ++v) {
+            int trips = v == 0 ? 6 - y : 1 + y * v;
+            for (int t = 0; t < trips; ++t) {
+                double rate = 10 * abundance[y] * (v + 1) * (1 + 0.1 * (((k++ * 7) % 5) - 2));
+                bool empty = k % 9 == 0;
+                s += std::to_string(2018 + y) + "," + vessels[v] + "," +
+                     (t % 2 == 0 ? "spring" : "autumn") + "," +
+                     (empty ? "0" : std::to_string(rate * 8)) + ",8\n";
+            }
+        }
+    }
+    auto r = run({"cpue", "--factors", "vessel,month", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("by year and vessel,month"));
+    CHECK_THAT(r.out, ContainsSubstring("records caught nothing and are left out"));
+    CHECK_THAT(r.out, ContainsSubstring("Kittiwake"));
+    CHECK_THAT(r.out, ContainsSubstring("multiplier"));
+    auto d = run({"cpue", "--factors", "vessel", "--delta", "-"}, s);
+    CHECK(d.status == 0);
+    CHECK_THAT(d.out, ContainsSubstring("presence"));
+    auto raw = run({"cpue", "-"}, s);
+    CHECK(raw.status == 0);
+    CHECK_THAT(raw.out, !ContainsSubstring("effects on log catch rate"));
+    auto missing = run({"cpue", "--factors", "gear", "-"}, s);
+    CHECK(missing.status == 1);
+}
