@@ -7,6 +7,7 @@
 #include <format>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string_view>
 
@@ -31,6 +32,7 @@
 #include "otolithworks/sheet.hpp"
 #include "otolithworks/stats.hpp"
 #include "otolithworks/stock.hpp"
+#include "otolithworks/survey.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
 #include "otolithworks/tuning.hpp"
@@ -1222,7 +1224,81 @@ int cpue_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 15> commands{{
+int survey_command(Args& args, Streams& io) {
+    auto strata_path = args.option("strata");
+    if (!strata_path) {
+        throw UsageError("give the strata and their areas with --strata");
+    }
+    double q = args.number("q").value_or(1);
+    auto allocation = args.number("allocate");
+    double level = level_of(args);
+    auto files = args.finish(1, 1);
+    auto strata = load_sheet(*strata_path, io);
+    auto sn = strata.need({"stratum", "strata", "name"}, "stratum");
+    auto sa = strata.need({"area", "area_km2", "km2"}, "area");
+    std::map<std::string, double> areas;
+    for (std::size_t r = 0; r < strata.rows(); ++r) {
+        areas[std::string(strata.cell(r, sn))] = strata.number(r, sa);
+    }
+    auto sheet = load_sheet(files[0], io);
+    auto tc = sheet.need({"stratum", "strata"}, "stratum");
+    auto cc = sheet.need({"catch", "number", "numbers", "weight", "kg"}, "catch");
+    auto wc = sheet.column({"swept", "swept_area", "swept_km2", "area_swept"});
+    std::vector<Tow> tows;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        Tow t{std::string(sheet.cell(r, tc)), sheet.number(r, cc), std::nullopt};
+        if (wc) {
+            t.swept = sheet.number(r, *wc);
+        }
+        tows.push_back(std::move(t));
+    }
+    auto s = stratified_mean(tows, areas);
+    auto [lo, hi] = s.interval(level);
+    auto& out = io.out;
+    out << "Stratified survey estimate from " << tows.size() << " tows in " << s.strata.size()
+        << " strata\n\n";
+    Table t;
+    t.column("stratum", Table::Align::left)
+        .column("area")
+        .column("tows")
+        .column(wc ? "mean density" : "mean catch")
+        .column("sd");
+    for (const auto& st : s.strata) {
+        t.row({st.name, text::format(st.area, 1), std::to_string(st.tows), text::fixed(st.mean, 3),
+               text::fixed(std::sqrt(st.variance), 3)});
+    }
+    t.print(out);
+    out << "\n  stratified mean " << text::fixed(s.mean, 3) << ", se " << text::fixed(s.se, 3)
+        << ", cv " << text::fixed(100 * s.cv(), 1) << "%\n";
+    out << "  " << percent(level) << " interval " << text::fixed(lo, 3) << " to "
+        << text::fixed(hi, 3) << " on " << text::fixed(s.df, 1) << " effective df\n";
+    if (wc) {
+        out << "  swept area total " << text::fixed(s.total(q), 0);
+        if (q != 1) {
+            out << " at catchability " << text::format(q, 3);
+        }
+        out << '\n';
+    }
+    if (allocation) {
+        int n = static_cast<int>(*allocation);
+        if (n != *allocation) {
+            throw UsageError("--allocate takes a whole number of tows");
+        }
+        auto neyman = allocate(s, n);
+        auto proportional = allocate(s, n, false);
+        out << "\nsharing " << n << " tows next time\n";
+        Table a;
+        a.column("stratum", Table::Align::left).column("by area").column("Neyman");
+        for (const auto& st : s.strata) {
+            a.row(
+                {st.name, std::to_string(proportional[st.name]), std::to_string(neyman[st.name])});
+        }
+        a.print(out);
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 16> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1351,6 +1427,17 @@ constexpr std::array<Command, 15> commands{{
      "residuals of the best with their spread and lag one autocorrelation.\n\n"
      "  --model NAME   beverton-holt, ricker or hockey-stick; all by default\n",
      sr_command},
+    {"survey", "estimate abundance from a stratified random survey",
+     "otolithworks survey --strata FILE [--q Q] [--allocate N] [--level P] TOWS",
+     "Works out the stratified mean catch per tow, or density where the sheet has each tow's\n"
+     "swept area, with its standard error and an interval on Satterthwaite's effective degrees\n"
+     "of freedom, and the swept area total over the survey. With --allocate, shares a number\n"
+     "of tows among the strata by area and by Neyman's rule for the next survey.\n\n"
+     "  --strata FILE   a sheet of stratum names and their areas\n"
+     "  --q Q           the gear's catchability for the swept area total; 1\n"
+     "  --allocate N    share N tows among the strata\n"
+     "  --level P       the confidence level of the interval; 0.95\n",
+     survey_command},
     {"vpa", "reconstruct the stock from its catch at age",
      "otolithworks vpa --stock STOCK (--terminal-f F | --index FILE[@TIMING] ...) [OPTIONS] "
      "CATCH",

@@ -44,6 +44,7 @@ add_library(otolithworks_core
   src/sheet.cpp
   src/stats.cpp
   src/stock.cpp
+  src/survey.cpp
   src/table.cpp
   src/tagging.cpp
   src/text.cpp

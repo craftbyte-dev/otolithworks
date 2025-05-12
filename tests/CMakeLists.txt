@@ -37,6 +37,7 @@ add_executable(otolithworks_tests
   sheet_test.cpp
   stats_test.cpp
   stock_test.cpp
+  survey_test.cpp
   tagging_test.cpp
   text_test.cpp
   tuning_test.cpp

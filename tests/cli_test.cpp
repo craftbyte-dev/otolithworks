@@ -531,3 +531,23 @@ TEST_CASE("cpue standardises a logbook", "[cli]") {
     auto missing = run({"cpue", "--factors", "gear", "-"}, s);
     CHECK(missing.status == 1);
 }
+
+TEST_CASE("survey gives the stratified mean and an allocation", "[cli]") {
+    auto strata = scratch("survey-strata.csv", "stratum,area\nshallow,300\ndeep,100\n");
+    auto tows = scratch("survey-tows.csv",
+                        "tow,stratum,catch,swept\n1,shallow,10,0.05\n2,shallow,14,0.05\n"
+                        "3,shallow,12,0.05\n4,deep,40,0.05\n5,deep,60,0.05\n6,deep,50,0.05\n"
+                        "7,deep,70,0.05\n");
+    auto r = run({"survey", "--strata", strata, "--allocate", "30", "--q", "0.5", tows});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("from 7 tows in 2 strata"));
+    CHECK_THAT(r.out, ContainsSubstring("stratified mean 455.000"));
+    CHECK_THAT(r.out, ContainsSubstring("swept area total 364000 at catchability 0.5"));
+    CHECK_THAT(r.out, ContainsSubstring("Neyman"));
+    auto none = run({"survey", tows});
+    CHECK(none.status == 2);
+    auto half = run({"survey", "--strata", strata, "--allocate", "7.5", tows});
+    CHECK(half.status == 2);
+    std::filesystem::remove(strata);
+    std::filesystem::remove(tows);
+}
