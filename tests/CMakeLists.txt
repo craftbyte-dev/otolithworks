@@ -24,6 +24,7 @@ add_executable(otolithworks_tests
   ini_test.cpp
   length_frequency_test.cpp
   length_weight_test.cpp
+  mark_recapture_test.cpp
   matrix_test.cpp
   natural_mortality_test.cpp
   ogive_test.cpp

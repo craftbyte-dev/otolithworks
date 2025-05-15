@@ -39,6 +39,10 @@ double t_quantile(double p, double df);
 /// The upper tail of the chi-square distribution, the p value of a statistic.
 double chi_square_sf(double x, double df);
 
+/// The x below which a chi-square variable with `df` degrees of freedom falls with
+/// probability p, as the Poisson limits on a count need it.
+double chi_square_quantile(double p, double df);
+
 /// The multiplier for a two sided interval at `level`, such as 0.95: Student's t when `df` is
 /// given, otherwise the normal.
 double two_sided(double level, double df = 0);

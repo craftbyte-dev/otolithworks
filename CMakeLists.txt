@@ -31,6 +31,7 @@ add_library(otolithworks_core
   src/ini.cpp
   src/length_frequency.cpp
   src/length_weight.cpp
+  src/mark_recapture.cpp
   src/matrix.cpp
   src/natural_mortality.cpp
   src/ogive.cpp

@@ -246,6 +246,30 @@ double chi_square_sf(double x, double df) {
     return 1 - incomplete_gamma(df / 2, x / 2);
 }
 
+double chi_square_quantile(double p, double df) {
+    if (!(p > 0 && p < 1)) {
+        throw std::invalid_argument("a chi-square quantile needs 0 < p < 1");
+    }
+    if (!(df > 0)) {
+        throw std::invalid_argument("a chi-square quantile needs positive degrees of freedom");
+    }
+    double lo = 0;
+    double hi = std::max(1.0, df);
+    while (1 - chi_square_sf(hi, df) < p) {
+        hi *= 2;
+    }
+    // The cdf rises steadily, so bisection is certain; sixty halvings reach full precision.
+    for (int i = 0; i < 200 && hi - lo > 1e-12 * hi; ++i) {
+        double mid = (lo + hi) / 2;
+        if (1 - chi_square_sf(mid, df) < p) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return (lo + hi) / 2;
+}
+
 double two_sided(double level, double df) {
     if (!(level > 0 && level < 1)) {
         throw std::invalid_argument("a confidence level runs between 0 and 1");
