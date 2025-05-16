@@ -551,3 +551,38 @@ TEST_CASE("survey gives the stratified mean and an allocation", "[cli]") {
     std::filesystem::remove(strata);
     std::filesystem::remove(tows);
 }
+
+TEST_CASE("mark gives Petersen and census estimates", "[cli]") {
+    auto r = run({"mark", "--marked", "200", "--caught", "150", "--recaptured", "30"});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Chapman"));
+    CHECK_THAT(r.out, ContainsSubstring("978"));
+    CHECK_THAT(r.out, ContainsSubstring("Poisson"));
+    auto few = run({"mark", "--marked", "200", "--caught", "150", "--recaptured", "4"});
+    CHECK_THAT(few.out, ContainsSubstring("likely biased high"));
+    std::string census =
+        "sample,caught,recaptured,newly_marked\n1,100,0,100\n2,100,10,90\n"
+        "3,100,19,81\n4,100,27.1,72.9\n";
+    auto c = run({"mark", "-"}, census);
+    CHECK(c.status == 0);
+    CHECK_THAT(c.out, ContainsSubstring("Schumacher-Eschmeyer"));
+    CHECK(run({"mark"}).status == 2);
+    CHECK(run({"mark", "--marked", "10", "-"}, census).status == 2);
+}
+
+TEST_CASE("depletion by catch and effort or by passes", "[cli]") {
+    auto r = run({"depletion", "-"},
+                 "period,catch,effort\n1,210,10\n2,160,10\n3,150,10\n"
+                 "4,100,10\n5,92,10\n6,60,10\n");
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Leslie"));
+    CHECK_THAT(r.out, ContainsSubstring("DeLury"));
+    auto p = run({"depletion", "--removal", "-"}, "pass,catch\n1,200\n2,120\n3,72\n");
+    CHECK(p.status == 0);
+    CHECK_THAT(p.out, ContainsSubstring("Zippin     500"));
+    CHECK_THAT(p.out, ContainsSubstring("chance of capture on a pass 0.400"));
+    auto low = run({"depletion", "--removal", "-"}, "pass,catch\n1,30\n2,27\n3,25\n");
+    CHECK_THAT(low.out, ContainsSubstring("unreliable"));
+    auto flat = run({"depletion", "--removal", "-"}, "pass,catch\n1,30\n2,30\n3,30\n");
+    CHECK(flat.status == 1);
+}

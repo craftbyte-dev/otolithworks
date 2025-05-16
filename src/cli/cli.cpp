@@ -18,11 +18,13 @@
 #include "otolithworks/back_calculation.hpp"
 #include "otolithworks/catch_curve.hpp"
 #include "otolithworks/cpue.hpp"
+#include "otolithworks/depletion.hpp"
 #include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
 #include "otolithworks/length_frequency.hpp"
 #include "otolithworks/length_weight.hpp"
+#include "otolithworks/mark_recapture.hpp"
 #include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/ogive.hpp"
 #include "otolithworks/per_recruit.hpp"
@@ -1298,7 +1300,104 @@ int survey_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 16> commands{{
+void print_estimate(const std::string& name, const PopulationEstimate& e, Table& t) {
+    t.row({name, text::fixed(e.n, 0), text::fixed(e.se, 0), text::fixed(e.low, 0),
+           std::isfinite(e.high) ? text::fixed(e.high, 0) : "unbounded", e.interval});
+}
+
+Table estimate_table(double level) {
+    Table t;
+    t.column("estimator", Table::Align::left)
+        .column("N")
+        .column("se")
+        .column(percent(level) + " low")
+        .column(percent(level) + " high")
+        .column("interval", Table::Align::left);
+    return t;
+}
+
+int mark_command(Args& args, Streams& io) {
+    auto marked = args.number("marked");
+    auto caught = args.number("caught");
+    auto recaptured = args.number("recaptured");
+    double level = level_of(args);
+    auto files = args.finish(0, 1);
+    auto& out = io.out;
+    auto t = estimate_table(level);
+    if (files.empty()) {
+        if (!marked || !caught || !recaptured) {
+            throw UsageError("give --marked, --caught and --recaptured, or a census sheet");
+        }
+        out << "Petersen estimate from " << text::format(*marked, 0) << " marked, "
+            << text::format(*caught, 0) << " caught and " << text::format(*recaptured, 0)
+            << " recaptured\n\n";
+        print_estimate("Chapman", chapman(*marked, *caught, *recaptured, level), t);
+        print_estimate("Bailey", bailey(*marked, *caught, *recaptured, level), t);
+        t.print(out);
+        if (*recaptured < 7) {
+            out << "\n  fewer than 7 recaptures: the estimate is likely biased high\n";
+        }
+        return 0;
+    }
+    if (marked || caught || recaptured) {
+        throw UsageError("give either the three counts or a census sheet, not both");
+    }
+    auto sheet = load_sheet(files[0], io);
+    auto cc = sheet.need({"caught", "catch"}, "caught");
+    auto rc = sheet.need({"recaptured", "recaptures", "marked_in_catch"}, "recaptured");
+    auto mc = sheet.need({"newly_marked", "marked", "released"}, "newly marked");
+    std::vector<CensusSample> samples;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        samples.push_back({sheet.number(r, cc), sheet.number(r, rc), sheet.number(r, mc)});
+    }
+    out << "Multiple census over " << samples.size() << " samples\n\n";
+    print_estimate("Schnabel", schnabel(samples, level), t);
+    print_estimate("Schumacher-Eschmeyer", schumacher_eschmeyer(samples, level), t);
+    t.print(out);
+    return 0;
+}
+
+int depletion_command(Args& args, Streams& io) {
+    double level = level_of(args);
+    bool passes = args.flag("removal");
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto cc = sheet.need({"catch", "caught", "number"}, "catch");
+    std::vector<double> catches;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        catches.push_back(sheet.number(r, cc));
+    }
+    auto& out = io.out;
+    auto t = estimate_table(level);
+    if (passes) {
+        auto r = removal(catches, level);
+        out << "Removal estimate from " << catches.size() << " passes catching "
+            << text::format(r.total, 0) << " fish\n\n";
+        print_estimate("Zippin", r.n, t);
+        t.print(out);
+        out << "\n  chance of capture on a pass " << text::fixed(r.p, 3) << '\n';
+        if (r.p < 0.2) {
+            out << "  below 0.2 the removal estimate is unreliable; add passes or effort\n";
+        }
+        return 0;
+    }
+    auto ec = sheet.need({"effort", "hours", "traps", "hauls"}, "effort");
+    std::vector<double> effort;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        effort.push_back(sheet.number(r, ec));
+    }
+    auto l = leslie(catches, effort, level);
+    auto d = delury(catches, effort, level);
+    out << "Depletion of a closed population over " << catches.size() << " periods\n\n";
+    print_estimate("Leslie", l.n0, t);
+    print_estimate("DeLury", d.n0, t);
+    t.print(out);
+    out << "\n  catchability per unit effort: Leslie " << text::format(l.q, 6) << ", DeLury "
+        << text::format(d.q, 6) << '\n';
+    return 0;
+}
+
+constexpr std::array<Command, 18> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1343,6 +1442,15 @@ constexpr std::array<Command, 16> commands{{
      "  --delta             multiply in the chance of a catch in each year, so the records\n"
      "                      that caught nothing count (the delta-lognormal index)\n",
      cpue_command},
+    {"depletion", "estimate a population fished down",
+     "otolithworks depletion [--removal] [--level P] SHEET",
+     "Estimates the size of a closed population from the catches of successive periods of\n"
+     "fishing: by Leslie's and DeLury's methods from a sheet of catch and effort, or with\n"
+     "--removal by Zippin's maximum likelihood from passes of equal effort, as an\n"
+     "electrofishing survey of a stream reach takes them.\n\n"
+     "  --removal   treat the rows as removal passes; no effort column is needed\n"
+     "  --level P   the confidence level of the interval; 0.95\n",
+     depletion_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
      "Fits a growth curve to the length and age of each fish by least squares and prints its\n"
@@ -1377,6 +1485,17 @@ constexpr std::array<Command, 16> commands{{
      "  --outliers SD    how many standard errors from the fit make a fish suspect; 3\n"
      "  --level P        the confidence level of the limits; 0.95\n",
      lw_command},
+    {"mark", "estimate a population by mark and recapture",
+     "otolithworks mark (--marked M --caught C --recaptured R | CENSUS) [--level P]",
+     "From the three counts of a two sample experiment, prints Chapman's and Bailey's forms of\n"
+     "the Petersen estimate with intervals from the Poisson distribution of the recaptures, or\n"
+     "a normal one once there are 50. From a census sheet of samples (caught, recaptured,\n"
+     "newly_marked) prints Schnabel's and Schumacher and Eschmeyer's estimates.\n\n"
+     "  --marked M       fish marked and released\n"
+     "  --caught C       fish caught in the second sample\n"
+     "  --recaptured R   marked fish among them\n"
+     "  --level P        the confidence level of the interval; 0.95\n",
+     mark_command},
     {"maturity", "fit a maturity ogive", "otolithworks maturity [--age] [--level P] SHEET",
      "Fits a logistic maturity ogive by binomial regression to fish recorded one a row as\n"
      "mature or not (1 or 0, yes or no, M or I), or to rows of mature fish out of a total at\n"
