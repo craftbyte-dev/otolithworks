@@ -586,3 +586,32 @@ TEST_CASE("depletion by catch and effort or by passes", "[cli]") {
     auto flat = run({"depletion", "--removal", "-"}, "pass,catch\n1,30\n2,30\n3,30\n");
     CHECK(flat.status == 1);
 }
+
+TEST_CASE("lbi reads indicators and Z from a length sample", "[cli]") {
+    ow::Growth g{ow::GrowthModel::von_bertalanffy, 60, 0.3, 0};
+    std::string s = "length,number\n";
+    double start = g.age(20);
+    for (int l = 14; l < 59; ++l) {
+        double n;
+        if (l < 20) {
+            n = 300.0 * (l - 13);
+        } else {
+            double a = g.age(l) - start;
+            double b = g.age(l + 1) - start;
+            n = 1e4 * (std::exp(-0.9 * a) - std::exp(-0.9 * b));
+        }
+        s += std::to_string(l) + "," + std::to_string(n) + "\n";
+    }
+    auto r = run(
+        {"lbi", "--linf", "60", "--k", "0.3", "--m", "0.3", "--lmat", "30", "--lc", "20", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("M/K 1.00"));
+    CHECK_THAT(r.out, ContainsSubstring("Lopt        45.0"));
+    CHECK_THAT(r.out, ContainsSubstring("Pmega %"));
+    CHECK_THAT(r.out, ContainsSubstring("length-converted curve      Z 0.9"));
+    auto peak = run({"lbi", "--linf", "60", "--k", "0.3", "--m", "0.3", "--lmat", "30", "-"}, s);
+    CHECK(peak.status == 0);
+    CHECK_THAT(peak.out, ContainsSubstring("from lengths above"));
+    auto missing = run({"lbi", "--linf", "60", "-"}, s);
+    CHECK(missing.status == 2);
+}

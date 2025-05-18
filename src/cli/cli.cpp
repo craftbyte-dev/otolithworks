@@ -22,6 +22,7 @@
 #include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth_fit.hpp"
+#include "otolithworks/length_based.hpp"
 #include "otolithworks/length_frequency.hpp"
 #include "otolithworks/length_weight.hpp"
 #include "otolithworks/mark_recapture.hpp"
@@ -1397,7 +1398,76 @@ int depletion_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 18> commands{{
+int lbi_command(Args& args, Streams& io) {
+    auto stock_path = args.option("stock");
+    auto linf = args.number("linf");
+    auto k = args.number("k");
+    auto m = args.number("m");
+    auto lmat = args.number("lmat");
+    auto lc = args.number("lc");
+    auto classes = classes_of(args);
+    auto number_col = args.option("number");
+    auto files = args.finish(1, 1);
+    if (stock_path) {
+        auto st = read_stock(*stock_path);
+        linf = linf.value_or(st.biology.growth.linf);
+        k = k.value_or(st.biology.growth.k);
+        m = m.value_or(st.biology.m);
+        lmat = lmat.value_or(st.biology.maturity.x50());
+    }
+    if (!linf || !k || !m || !lmat) {
+        throw UsageError("give --stock, or --linf, --k, --m and --lmat");
+    }
+    auto sheet = load_sheet(files[0], io);
+    std::vector<double> lengths;
+    std::vector<double> numbers;
+    sample_lengths(sheet, number_col, lengths, numbers);
+    auto f = LengthFrequency::tally(lengths, classes, numbers);
+    double mk = *m / *k;
+    auto i = froese(f, *linf, mk, *lmat);
+    Growth g{GrowthModel::von_bertalanffy, *linf, *k, 0};
+    auto& out = io.out;
+    out << "Length based indicators from " << text::format(f.total(), 0) << " fish, Linf "
+        << text::format(*linf, 2) << ", M/K " << text::fixed(mk, 2) << "\n\n";
+    Table t;
+    t.column("indicator", Table::Align::left).column("value").column("aim", Table::Align::left);
+    t.row({"Lopt", text::fixed(i.lopt, 1), ""});
+    t.row({"Lmat", text::fixed(i.lmat, 1), ""});
+    t.row({"Lmean", text::fixed(i.lmean, 1), "near Lopt"});
+    t.row({"Lmax5%", text::fixed(i.lmax5, 1), "near Linf"});
+    t.row({"Pmat %", text::fixed(i.pmat, 1), "100"});
+    t.row({"Popt %", text::fixed(i.popt, 1), "100"});
+    t.row({"Pmega %", text::fixed(i.pmega, 1), "above 30 if fish are left to grow old"});
+    t.print(out);
+    // The length of full selection: given, or the peak of the catch's frequency.
+    double full = lc ? *lc : f.classes().lower([&] {
+        int best = f.first();
+        for (int c = f.first(); c <= f.last(); ++c) {
+            if (f.at(c) > f.at(best)) {
+                best = c;
+            }
+        }
+        return best;
+    }());
+    out << "\ntotal mortality from lengths above " << text::format(full, 2) << '\n';
+    try {
+        double z = beverton_holt_z(f, g, full);
+        out << "  Beverton-Holt mean length   Z " << text::fixed(z, 3) << ", F "
+            << text::fixed(z - *m, 3) << '\n';
+    } catch (const EstimateError& e) {
+        out << "  Beverton-Holt mean length   " << e.what() << '\n';
+    }
+    try {
+        auto cc = length_converted_catch_curve(f, g, full);
+        out << "  length-converted curve      Z " << text::fixed(cc.z, 3) << ", F "
+            << text::fixed(cc.z - *m, 3) << " (se " << text::fixed(cc.se_z, 3) << ")\n";
+    } catch (const EstimateError& e) {
+        out << "  length-converted curve      " << e.what() << '\n';
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 19> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1462,6 +1532,20 @@ constexpr std::array<Command, 18> commands{{
      "  --length COL   the column of lengths; length, length_cm or tl by default\n"
      "  --level P      the confidence level of the limits; 0.95\n",
      growth_command},
+    {"lbi", "judge a fishery from the lengths in its catch",
+     "otolithworks lbi (--stock FILE | --linf L --k K --m M --lmat L) [--lc L] [--width W] "
+     "SHEET",
+     "Prints Froese's indicators of a catch's length composition, the shares of mature fish,\n"
+     "of fish near the optimum length and of large old fish, with Lopt from Linf and M/K, then\n"
+     "estimates Z from the mean length of the fish fully selected and from Pauly's\n"
+     "length-converted catch curve. No ages are needed.\n\n"
+     "  --stock FILE    take Linf, K, M and L50 from a stock file\n"
+     "  --linf L --k K  von Bertalanffy growth\n"
+     "  --m M           natural mortality\n"
+     "  --lmat L        the length at 50% maturity\n"
+     "  --lc L          the length of full selection; the peak of the catch by default\n"
+     "  --width W       the width of the length classes; 1\n",
+     lbi_command},
     {"lengths", "summarise a length sample",
      "otolithworks lengths [--width W] [--start S] [--number COL] [--mls L] [--smooth N] "
      "SHEET",
