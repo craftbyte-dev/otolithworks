@@ -108,6 +108,10 @@ TEST_CASE("growth fits a curve and tabulates mean length at age", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("Linf"));
     CHECK_THAT(r.out, ContainsSubstring("phi'"));
     CHECK_THAT(r.out, ContainsSubstring("mean length at age"));
+    auto boot = run({"growth", "--bootstrap", "50", "--seed", "9", "-"}, aged());
+    CHECK(boot.status == 0);
+    CHECK_THAT(boot.out, ContainsSubstring("bootstrap of 50 resamples"));
+    CHECK(run({"growth", "--bootstrap", "2.5", "-"}, aged()).status == 2);
 }
 
 TEST_CASE("growth compares the three curves", "[cli]") {

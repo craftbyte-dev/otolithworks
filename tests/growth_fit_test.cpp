@@ -116,3 +116,25 @@ TEST_CASE("a growth fit needs enough fish and ages", "[growth-fit]") {
     std::vector<double> l{10, 11, 20, 21, 12};
     CHECK_THROWS_AS(ow::fit_growth(two_ages, l), ow::EstimateError);
 }
+
+TEST_CASE("a bootstrap brackets the true curve", "[growth-fit]") {
+    Growth truth{GrowthModel::von_bertalanffy, 62.5, 0.21, -0.4};
+    std::vector<double> ages;
+    std::vector<double> lengths;
+    aged(truth, 2.0, ages, lengths);
+    auto b = ow::bootstrap_growth(ages, lengths, GrowthModel::von_bertalanffy, 200, 0.95, 42);
+    CHECK(b.replicates == 200);
+    CHECK(b.failed == 0);
+    CHECK(b.intervals[0].first < 62.5);
+    CHECK(b.intervals[0].second > 62.5);
+    CHECK(b.intervals[1].first < 0.21);
+    CHECK(b.intervals[1].second > 0.21);
+    CHECK(b.medians[0] == Approx(62.5).epsilon(0.02));
+    auto again = ow::bootstrap_growth(ages, lengths, GrowthModel::von_bertalanffy, 200, 0.95, 42);
+    CHECK(again.intervals[0].first == b.intervals[0].first);
+    auto narrow = ow::bootstrap_growth(ages, lengths, GrowthModel::von_bertalanffy, 200, 0.5, 42);
+    CHECK(narrow.intervals[0].second - narrow.intervals[0].first <
+          b.intervals[0].second - b.intervals[0].first);
+    CHECK_THROWS_AS(ow::bootstrap_growth(ages, lengths, GrowthModel::von_bertalanffy, 5, 0.95, 1),
+                    ow::InputError);
+}

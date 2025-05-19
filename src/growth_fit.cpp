@@ -8,6 +8,7 @@
 
 #include "otolithworks/error.hpp"
 #include "otolithworks/optimize.hpp"
+#include "otolithworks/random.hpp"
 #include "otolithworks/stats.hpp"
 
 namespace ow {
@@ -193,6 +194,48 @@ GrowthFit fit_growth(std::span<const double> ages, std::span<const double> lengt
         fit.se[j] = std::sqrt(fit.covariance(j, j));
     }
     return fit;
+}
+
+GrowthBootstrap bootstrap_growth(std::span<const double> ages, std::span<const double> lengths,
+                                 GrowthModel model, int replicates, double level,
+                                 std::uint64_t seed) {
+    if (replicates < 20) {
+        throw InputError("a bootstrap needs at least 20 replicates");
+    }
+    if (!(level > 0 && level < 1)) {
+        throw InputError("a confidence level lies between 0 and 1");
+    }
+    auto full = fit_growth(ages, lengths, model);
+    Random r(seed);
+    std::array<std::vector<double>, 3> draws;
+    GrowthBootstrap b;
+    b.replicates = replicates;
+    std::vector<double> a(ages.size());
+    std::vector<double> l(ages.size());
+    for (int rep = 0; rep < replicates; ++rep) {
+        for (std::size_t i = 0; i < ages.size(); ++i) {
+            auto k = r.below(ages.size());
+            a[i] = ages[k];
+            l[i] = lengths[k];
+        }
+        try {
+            auto fit = fit_growth(a, l, model, full.growth);
+            draws[0].push_back(fit.growth.linf);
+            draws[1].push_back(fit.growth.k);
+            draws[2].push_back(fit.growth.t0);
+        } catch (const EstimateError&) {
+            ++b.failed;
+        }
+    }
+    if (draws[0].size() < 10) {
+        throw EstimateError("too few bootstrap fits succeeded to give intervals");
+    }
+    double tail = (1 - level) / 2;
+    for (std::size_t j = 0; j < 3; ++j) {
+        b.intervals[j] = {stats::quantile(draws[j], tail), stats::quantile(draws[j], 1 - tail)};
+        b.medians[j] = stats::median(draws[j]);
+    }
+    return b;
 }
 
 }  // namespace ow

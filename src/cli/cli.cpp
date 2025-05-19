@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -159,6 +160,8 @@ int growth_command(Args& args, Streams& io) {
     auto age_col = args.option("age");
     auto length_col = args.option("length");
     auto model_name = args.option("model").value_or("von bertalanffy");
+    auto replicates = args.number("bootstrap");
+    auto seed = args.number("seed").value_or(1);
     double level = level_of(args);
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
@@ -229,6 +232,29 @@ int growth_command(Args& args, Streams& io) {
     if (model == GrowthModel::von_bertalanffy) {
         out << "  growth performance phi' "
             << text::fixed(growth_performance(fit.growth.linf, fit.growth.k), 3) << '\n';
+    }
+    if (replicates) {
+        if (*replicates != std::floor(*replicates) || seed < 0 || seed != std::floor(seed)) {
+            throw UsageError("--bootstrap and --seed take whole numbers");
+        }
+        auto b = bootstrap_growth(ages, lengths, model, static_cast<int>(*replicates), level,
+                                  static_cast<std::uint64_t>(seed));
+        out << "\nbootstrap of " << b.replicates << " resamples";
+        if (b.failed > 0) {
+            out << ", " << b.failed << " of which could not be fitted";
+        }
+        out << '\n';
+        Table bt;
+        bt.column("", Table::Align::left)
+            .column("median")
+            .column(percent(level) + " low")
+            .column(percent(level) + " high");
+        for (std::size_t i = 0; i < 3; ++i) {
+            bt.row({names[i], text::fixed(b.medians[i], places[i]),
+                    text::fixed(b.intervals[i].first, places[i]),
+                    text::fixed(b.intervals[i].second, places[i])});
+        }
+        bt.print(out);
     }
     out << "\nmean length at age\n";
     Table m;
@@ -1522,7 +1548,8 @@ constexpr std::array<Command, 19> commands{{
      "  --level P   the confidence level of the interval; 0.95\n",
      depletion_command},
     {"growth", "fit a growth curve to aged fish",
-     "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] SHEET",
+     "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] "
+     "[--bootstrap N [--seed S]] SHEET",
      "Fits a growth curve to the length and age of each fish by least squares and prints its\n"
      "parameters with standard errors and confidence limits, the residual spread, and the\n"
      "mean length at each age beside the curve at the mean age of those fish.\n\n"
@@ -1530,7 +1557,9 @@ constexpr std::array<Command, 19> commands{{
      "                 three and compares them by AIC\n"
      "  --age COL      the column of ages; age, ring_count or annuli by default\n"
      "  --length COL   the column of lengths; length, length_cm or tl by default\n"
-     "  --level P      the confidence level of the limits; 0.95\n",
+     "  --level P      the confidence level of the limits; 0.95\n"
+     "  --bootstrap N  also refit N resamples of the fish for percentile limits\n"
+     "  --seed S       the seed of the resampling, so a run can be repeated; 1\n",
      growth_command},
     {"lbi", "judge a fishery from the lengths in its catch",
      "otolithworks lbi (--stock FILE | --linf L --k K --m M --lmat L) [--lc L] [--width W] "

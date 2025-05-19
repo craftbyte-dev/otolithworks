@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <utility>
@@ -67,5 +68,20 @@ std::vector<MeanAtAge> mean_length_at_age(std::span<const double> ages,
 GrowthFit fit_growth(std::span<const double> ages, std::span<const double> lengths,
                      GrowthModel model = GrowthModel::von_bertalanffy,
                      std::optional<Growth> start = std::nullopt);
+
+/// Percentile intervals on the growth parameters from refitting the curve to resamples of the
+/// fish, which do not lean on the curvature of the fit as the standard errors do and so stay
+/// honest when there are few old fish.
+struct GrowthBootstrap {
+    std::array<std::pair<double, double>, 3> intervals;
+    std::array<double, 3> medians{};
+    int replicates = 0;
+    /// Resamples whose fit failed, as one with too few ages can.
+    int failed = 0;
+};
+
+GrowthBootstrap bootstrap_growth(std::span<const double> ages, std::span<const double> lengths,
+                                 GrowthModel model, int replicates, double level,
+                                 std::uint64_t seed);
 
 }  // namespace ow
