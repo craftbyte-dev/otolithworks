@@ -7,6 +7,7 @@
 #include "otolithworks/baranov.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/optimize.hpp"
+#include "otolithworks/stats.hpp"
 #include "otolithworks/text.hpp"
 
 namespace ow {
@@ -189,6 +190,50 @@ std::vector<ProjectedYear> project(const ProjectionSetup& p, const HarvestRule& 
         }
         next[0] = r;
         n = std::move(next);
+    }
+    return out;
+}
+
+ProjectionSummary project_many(const ProjectionSetup& setup, const HarvestRule& rule,
+                               int replicates, double b_lim, std::uint64_t seed) {
+    if (replicates < 1) {
+        throw InputError("a projection needs at least one replicate");
+    }
+    Random random(seed);
+    std::size_t years = static_cast<std::size_t>(setup.years);
+    std::vector<std::vector<double>> ssb(years);
+    std::vector<std::vector<double>> yield(years);
+    std::vector<std::vector<double>> f(years);
+    ProjectionSummary out;
+    out.replicates = replicates;
+    out.risk.assign(years, 0);
+    for (int r = 0; r < replicates; ++r) {
+        auto run = project(setup, rule, &random);
+        for (std::size_t t = 0; t < years; ++t) {
+            ssb[t].push_back(run[t].ssb);
+            yield[t].push_back(run[t].yield);
+            f[t].push_back(run[t].f);
+            if (run[t].ssb < b_lim) {
+                out.risk[t] += 1.0 / replicates;
+            }
+            if (r == 0) {
+                out.years.push_back(run[t].year);
+            }
+        }
+    }
+    auto percentiles = [](const std::vector<double>& v) {
+        std::array<double, 5> p{};
+        const double at[] = {0.05, 0.25, 0.5, 0.75, 0.95};
+        for (std::size_t i = 0; i < 5; ++i) {
+            p[i] = stats::quantile(v, at[i]);
+        }
+        return p;
+    };
+    for (std::size_t t = 0; t < years; ++t) {
+        out.ssb.push_back(percentiles(ssb[t]));
+        out.yield.push_back(percentiles(yield[t]));
+        out.f.push_back(percentiles(f[t]));
+        out.max_risk = std::max(out.max_risk, out.risk[t]);
     }
     return out;
 }

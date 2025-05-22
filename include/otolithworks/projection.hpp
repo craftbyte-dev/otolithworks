@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -75,5 +77,24 @@ struct ProjectionSetup {
 /// Throws ow::InputError when the start does not match the schedule's ages.
 std::vector<ProjectedYear> project(const ProjectionSetup& setup, const HarvestRule& rule,
                                    Random* random = nullptr);
+
+/// Many projections with recruitment drawn afresh in each, summarised year by year.
+struct ProjectionSummary {
+    std::vector<int> years;
+    /// Percentiles 5, 25, 50, 75 and 95 of each quantity, by year.
+    std::vector<std::array<double, 5>> ssb;
+    std::vector<std::array<double, 5>> yield;
+    std::vector<std::array<double, 5>> f;
+    /// The share of runs with SSB below Blim in each year, and the largest of those shares,
+    /// which is how ICES states the risk of a rule.
+    std::vector<double> risk;
+    double max_risk = 0;
+    int replicates = 0;
+};
+
+/// Runs `replicates` projections from one seed. With no recruitment sigma every run is the
+/// same, and the percentiles collapse to the deterministic projection.
+ProjectionSummary project_many(const ProjectionSetup& setup, const HarvestRule& rule,
+                               int replicates, double b_lim, std::uint64_t seed);
 
 }  // namespace ow

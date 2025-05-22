@@ -31,6 +31,7 @@
 #include "otolithworks/ogive.hpp"
 #include "otolithworks/per_recruit.hpp"
 #include "otolithworks/production_fit.hpp"
+#include "otolithworks/projection.hpp"
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/retrospective.hpp"
 #include "otolithworks/sheet.hpp"
@@ -1493,7 +1494,158 @@ int lbi_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 19> commands{{
+/// The numbers at age a stock settles to under a constant F.
+std::vector<double> equilibrium_start(const AgeSchedule& s, const StockRecruit& sr, double f) {
+    double r = equilibrium(s, sr, f).recruits;
+    std::vector<double> n;
+    double x = r;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        double z = f * s.selectivity[i] + s.m[i];
+        bool plus = s.plus_group && i + 1 == s.size();
+        n.push_back(plus ? x / (1 - std::exp(-z)) : x);
+        x *= std::exp(-z);
+    }
+    return n;
+}
+
+std::vector<double> numbers_from(const Sheet& sheet, const AgeSchedule& s) {
+    auto ac = sheet.need({"age"}, "age");
+    auto nc = sheet.need({"number", "numbers", "n"}, "number");
+    std::vector<double> n(s.size(), 0);
+    std::vector<bool> seen(s.size(), false);
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        std::string age(sheet.cell(r, ac));
+        if (!age.empty() && age.back() == '+') {
+            age.pop_back();
+        }
+        auto a = text::integer(age);
+        if (!a || *a < s.first_age || *a > s.last_age()) {
+            throw InputError("age " + std::string(sheet.cell(r, ac)) + " is not one of the stock's",
+                             sheet.line(r));
+        }
+        auto k = static_cast<std::size_t>(*a - s.first_age);
+        n[k] = sheet.number(r, nc);
+        seen[k] = true;
+    }
+    for (std::size_t k = 0; k < seen.size(); ++k) {
+        if (!seen[k]) {
+            throw InputError("the numbers at age have no age " +
+                             std::to_string(s.first_age + static_cast<int>(k)));
+        }
+    }
+    return n;
+}
+
+int project_command(Args& args, Streams& io) {
+    auto stock_path = args.option("stock");
+    auto numbers_path = args.option("numbers");
+    auto from_f = args.number("from-f");
+    auto rule_name = args.option("rule").value_or("constant-f");
+    auto f = args.number("f");
+    auto tonnes_catch = args.number("catch");
+    auto btrigger = args.number("btrigger");
+    auto blim = args.number("blim");
+    double change = args.number("max-change").value_or(0);
+    int years = static_cast<int>(args.number("years").value_or(10));
+    int replicates = static_cast<int>(args.number("replicates").value_or(1));
+    double seed = args.number("seed").value_or(1);
+    int first_year = static_cast<int>(args.number("start-year").value_or(1));
+    args.finish(0, 0);
+    if (!stock_path) {
+        throw UsageError("give the stock file with --stock");
+    }
+    if ((numbers_path.has_value()) == (from_f.has_value())) {
+        throw UsageError("start from --numbers FILE or from the equilibrium of --from-f F");
+    }
+    if (years < 1 || replicates < 1 || seed < 0) {
+        throw UsageError("--years and --replicates must be at least 1 and --seed not negative");
+    }
+    auto st = read_stock(*stock_path);
+    auto& out = io.out;
+    warn_unused(st, out);
+    if (!st.recruitment) {
+        throw InputError("the stock file has no [recruitment] section to project with");
+    }
+    // Biomass on the command line is in tonnes; the models work in numbers times weights.
+    double per_tonne = 1 / st.tonnes(1);
+    HarvestRule rule;
+    rule.kind = parse_rule(rule_name);
+    rule.max_change = change;
+    if (rule.kind == RuleKind::constant_catch) {
+        if (!tonnes_catch) {
+            throw UsageError("the constant catch rule needs --catch in tonnes");
+        }
+        rule.catch_target = *tonnes_catch * per_tonne;
+    } else {
+        if (!f) {
+            throw UsageError("the " + to_string(rule.kind) + " needs --f");
+        }
+        rule.f_target = *f;
+    }
+    if (btrigger) {
+        rule.b_trigger = *btrigger * per_tonne;
+    } else if (rule.kind == RuleKind::ices) {
+        throw UsageError("the ICES rule needs --btrigger in tonnes");
+    }
+    rule.b0 = equilibrium(st.schedule, *st.recruitment, 0).ssb;
+    ProjectionSetup setup;
+    setup.schedule = st.schedule;
+    setup.recruitment = *st.recruitment;
+    setup.first_year = first_year;
+    setup.years = years;
+    setup.recruitment_sigma = replicates > 1 ? st.recruitment_sigma : 0;
+    setup.start = numbers_path ? numbers_from(load_sheet(*numbers_path, io), st.schedule)
+                               : equilibrium_start(st.schedule, *st.recruitment, *from_f);
+    double b_lim = blim ? *blim * per_tonne : 0;
+    auto summary = project_many(setup, rule, replicates, b_lim, static_cast<std::uint64_t>(seed));
+    out << "Projection of " << st.name << " under the " << to_string(rule.kind) << " for " << years
+        << " years";
+    if (replicates > 1) {
+        out << ", " << replicates << " runs with recruitment sigma "
+            << text::format(st.recruitment_sigma, 2);
+    }
+    out << "\n  biomass and yield in tonnes\n\n";
+    Table t;
+    t.column("year", Table::Align::left);
+    if (replicates > 1) {
+        t.column("SSB 5%")
+            .column("SSB median")
+            .column("SSB 95%")
+            .column("yield median")
+            .column("F median");
+        if (blim) {
+            t.column("P(SSB<Blim)");
+        }
+    } else {
+        t.column("SSB").column("yield").column("F");
+    }
+    for (std::size_t i = 0; i < summary.years.size(); ++i) {
+        std::vector<std::string> row{std::to_string(summary.years[i])};
+        if (replicates > 1) {
+            row.push_back(text::fixed(st.tonnes(summary.ssb[i][0]), 0));
+            row.push_back(text::fixed(st.tonnes(summary.ssb[i][2]), 0));
+            row.push_back(text::fixed(st.tonnes(summary.ssb[i][4]), 0));
+            row.push_back(text::fixed(st.tonnes(summary.yield[i][2]), 0));
+            row.push_back(text::fixed(summary.f[i][2], 3));
+            if (blim) {
+                row.push_back(text::fixed(summary.risk[i], 3));
+            }
+        } else {
+            row.push_back(text::fixed(st.tonnes(summary.ssb[i][2]), 0));
+            row.push_back(text::fixed(st.tonnes(summary.yield[i][2]), 0));
+            row.push_back(text::fixed(summary.f[i][2], 3));
+        }
+        t.row(row);
+    }
+    t.print(out);
+    if (blim && replicates > 1) {
+        out << "\n  largest yearly risk of SSB below Blim " << text::fixed(summary.max_risk, 3);
+        out << (summary.max_risk > 0.05 ? ", above the 5% ICES accepts\n" : ", within 5%\n");
+    }
+    return 0;
+}
+
+constexpr std::array<Command, 20> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1653,6 +1805,24 @@ constexpr std::array<Command, 19> commands{{
      "  --depletion D       the first year's biomass as a share of K; 1 by default, or free\n"
      "                      to estimate it\n",
      production_command},
+    {"project", "project the stock under a harvest control rule",
+     "otolithworks project --stock STOCK (--numbers FILE | --from-f F) --rule NAME [OPTIONS]",
+     "Projects the stock a year at a time from numbers at age (a sheet of age and number, such\n"
+     "as the last year of a VPA) or from the equilibrium of an F, fishing by the rule given and\n"
+     "recruiting from the stock file's relation. With more than one run, recruitment varies by\n"
+     "the stock file's sigma and the table gives percentiles and the risk of falling below\n"
+     "Blim each year.\n\n"
+     "  --rule NAME       constant-f, constant-catch, ices or 40-10\n"
+     "  --f F             the rule's target F\n"
+     "  --catch T         the constant catch in tonnes\n"
+     "  --btrigger T      the ICES rule's trigger in tonnes of SSB\n"
+     "  --blim T          the limit to measure risk against, in tonnes of SSB\n"
+     "  --max-change P    the largest change in catch from a year to the next, as a share\n"
+     "  --years N         how far to project; 10\n"
+     "  --replicates N    runs with recruitment drawn afresh; 1\n"
+     "  --seed S          the seed of those draws; 1\n"
+     "  --start-year Y    the year the projection starts; 1\n",
+     project_command},
     {"sr", "fit stock-recruitment relations", "otolithworks sr [--model NAME|all] SHEET",
      "Fits Beverton-Holt, Ricker and hockey stick relations with lognormal errors to the\n"
      "spawning stock and recruitment of each year, compares them by AIC, and prints the log\n"

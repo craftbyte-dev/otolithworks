@@ -145,3 +145,27 @@ TEST_CASE("recruitment varies with a seeded generator", "[projection]") {
     p.start.pop_back();
     CHECK_THROWS_AS(ow::project(p, HarvestRule{RuleKind::constant_f, 0.3}, &a), ow::InputError);
 }
+
+TEST_CASE("many projections give percentiles and a risk", "[projection]") {
+    auto p = whiting();
+    p.years = 20;
+    p.start = equilibrium_numbers(p, 0.3);
+    auto msy = ow::msy(p.schedule, p.recruitment);
+    double blim = 0.3 * msy.b_msy;
+    auto fixed = ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.3}, 5, blim, 1);
+    CHECK(fixed.replicates == 5);
+    CHECK(fixed.years.size() == 20);
+    CHECK(fixed.ssb[10][0] == Approx(fixed.ssb[10][4]));
+    p.recruitment_sigma = 0.7;
+    auto light = ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.2}, 300, blim, 3);
+    auto heavy = ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.9}, 300, blim, 3);
+    CHECK(light.ssb[15][0] < light.ssb[15][2]);
+    CHECK(light.ssb[15][2] < light.ssb[15][4]);
+    CHECK(heavy.max_risk > light.max_risk);
+    CHECK(heavy.max_risk > 0.3);
+    CHECK(light.risk.size() == 20);
+    auto again = ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.2}, 300, blim, 3);
+    CHECK(again.ssb[15][2] == light.ssb[15][2]);
+    CHECK_THROWS_AS(ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.2}, 0, blim, 3),
+                    ow::InputError);
+}

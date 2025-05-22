@@ -619,3 +619,39 @@ TEST_CASE("lbi reads indicators and Z from a length sample", "[cli]") {
     auto missing = run({"lbi", "--linf", "60", "-"}, s);
     CHECK(missing.status == 2);
 }
+
+TEST_CASE("project runs a harvest rule forward", "[cli]") {
+    auto stock = scratch("project.ini", std::string(whiting_stock) +
+                                            "[recruitment]\nsteepness = 0.75\nr0 = 50000\n"
+                                            "sigma = 0.6\n");
+    auto r = run({"project", "--stock", stock, "--from-f", "0.4", "--rule", "constant-f", "--f",
+                  "0.2", "--years", "5", "--start-year", "2026"});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("under the constant F for 5 years"));
+    CHECK_THAT(r.out, ContainsSubstring("2030"));
+    auto many =
+        run({"project", "--stock", stock, "--from-f", "0.8", "--rule", "ices", "--f", "0.3",
+             "--btrigger", "40000", "--blim", "25000", "--replicates", "100", "--years", "8"});
+    CHECK(many.status == 0);
+    CHECK_THAT(many.out, ContainsSubstring("100 runs with recruitment sigma 0.6"));
+    CHECK_THAT(many.out, ContainsSubstring("P(SSB<Blim)"));
+    CHECK_THAT(many.out, ContainsSubstring("largest yearly risk"));
+    auto numbers = scratch("project-numbers.csv",
+                           "age,number\n1,40000\n2,30000\n3,20000\n4,12000\n5,8000\n6,5000\n"
+                           "7,3000\n8,2000\n9,1000\n10+,1500\n");
+    auto fixed = run({"project", "--stock", stock, "--numbers", numbers, "--rule", "constant-catch",
+                      "--catch", "2000", "--max-change", "0.2"});
+    CHECK(fixed.status == 0);
+    CHECK_THAT(fixed.out, ContainsSubstring("2000"));
+    CHECK(run({"project", "--stock", stock, "--rule", "ices", "--f", "0.3"}).status == 2);
+    CHECK(run({"project", "--stock", stock, "--from-f", "0.3", "--rule", "ices", "--f", "0.3"})
+              .status == 2);
+    CHECK(
+        run({"project", "--stock", stock, "--from-f", "0.3", "--rule", "constant-catch"}).status ==
+        2);
+    auto short_numbers = scratch("project-short.csv", "age,number\n1,40000\n");
+    CHECK(run({"project", "--stock", stock, "--numbers", short_numbers, "--f", "0.2"}).status == 1);
+    for (const auto& p : {stock, numbers, short_numbers}) {
+        std::filesystem::remove(p);
+    }
+}
