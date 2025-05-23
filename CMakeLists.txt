@@ -47,6 +47,7 @@ add_library(otolithworks_core
   src/regression.cpp
   src/retrospective.cpp
   src/sheet.cpp
+  src/simulate.cpp
   src/stats.cpp
   src/stock.cpp
   src/survey.cpp

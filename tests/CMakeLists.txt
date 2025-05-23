@@ -40,6 +40,7 @@ add_executable(otolithworks_tests
   regression_test.cpp
   retrospective_test.cpp
   sheet_test.cpp
+  simulate_test.cpp
   stats_test.cpp
   stock_test.cpp
   survey_test.cpp
