@@ -655,3 +655,29 @@ TEST_CASE("project runs a harvest rule forward", "[cli]") {
         std::filesystem::remove(p);
     }
 }
+
+TEST_CASE("simulate writes data an assessment can read back", "[cli]") {
+    auto stock = scratch("simulate.ini", std::string(whiting_stock) +
+                                             "[recruitment]\nsteepness = 0.75\nr0 = 50000\n"
+                                             "sigma = 0.4\n");
+    auto dir = (std::filesystem::temp_directory_path() / "otolithworks-cli-simulated").string();
+    auto r = run({"simulate", "--stock", stock, "--out", dir, "--f-start", "0.2", "--f-end", "0.6",
+                  "--years", "12", "--first-year", "2010", "--seed", "4"});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("for 12 years from 2010 with seed 4"));
+    CHECK(std::filesystem::exists(dir + "/catch.csv"));
+    CHECK(std::filesystem::exists(dir + "/truth.csv"));
+    auto vpa = run({"vpa", "--stock", stock, "--index", dir + "/survey.csv", dir + "/catch.csv"});
+    CHECK(vpa.status == 0);
+    CHECK_THAT(vpa.out, ContainsSubstring("2010 to 2021"));
+    auto growth = run({"growth", dir + "/fish.csv"});
+    CHECK(growth.status == 0);
+    auto listed = run({"simulate", "--stock", stock, "--out", dir, "--f", "0.2,0.3,0.4"});
+    CHECK(listed.status == 0);
+    CHECK(run({"simulate", "--stock", stock, "--out", dir, "--f", "0.2,x"}).status == 2);
+    CHECK(run({"simulate", "--stock", stock, "--out", dir, "--f", "0.2", "--years", "3"}).status ==
+          2);
+    CHECK(run({"simulate", "--stock", stock, "--f-start", "0.2"}).status == 2);
+    std::filesystem::remove_all(dir);
+    std::filesystem::remove(stock);
+}

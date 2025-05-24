@@ -6,10 +6,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string_view>
 
 #include "args.hpp"
@@ -35,6 +37,7 @@
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/retrospective.hpp"
 #include "otolithworks/sheet.hpp"
+#include "otolithworks/simulate.hpp"
 #include "otolithworks/stats.hpp"
 #include "otolithworks/stock.hpp"
 #include "otolithworks/survey.hpp"
@@ -1645,7 +1648,100 @@ int project_command(Args& args, Streams& io) {
     return 0;
 }
 
-constexpr std::array<Command, 20> commands{{
+/// F by year: a list given with --f, or a line from --f-start to --f-end.
+std::vector<double> f_series(Args& args) {
+    auto list = args.option("f");
+    auto start = args.number("f-start");
+    auto end = args.number("f-end");
+    auto years = args.number("years");
+    if (list) {
+        if (start || end || years) {
+            throw UsageError("give --f as a list, or --f-start, --f-end and --years, not both");
+        }
+        std::vector<double> f;
+        for (auto v : text::split(*list, ',')) {
+            auto x = text::number(v);
+            if (!x) {
+                throw UsageError("--f takes numbers separated by commas, not " + std::string(v));
+            }
+            f.push_back(*x);
+        }
+        return f;
+    }
+    if (!start || !end || !years || *years < 1 || *years != std::floor(*years)) {
+        throw UsageError("give --f-start, --f-end and a whole number of --years, or --f");
+    }
+    int n = static_cast<int>(*years);
+    std::vector<double> f;
+    for (int i = 0; i < n; ++i) {
+        f.push_back(n == 1 ? *start : *start + (*end - *start) * i / (n - 1));
+    }
+    return f;
+}
+
+void write_to(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        throw InputError("cannot write " + path.string());
+    }
+    out << text;
+}
+
+int simulate_command(Args& args, Streams& io) {
+    auto stock_path = args.option("stock");
+    auto dir = args.option("out");
+    SimulationSetup setup;
+    setup.f = f_series(args);
+    setup.first_year = static_cast<int>(args.number("first-year").value_or(2000));
+    setup.seed = static_cast<std::uint64_t>(args.number("seed").value_or(1));
+    setup.survey_cv = args.number("survey-cv").value_or(0.25);
+    setup.survey_q = args.number("survey-q").value_or(0.001);
+    setup.catch_sample = static_cast<long>(args.number("sample").value_or(1000));
+    setup.aged_fish = static_cast<long>(args.number("aged").value_or(400));
+    args.finish(0, 0);
+    if (!stock_path || !dir) {
+        throw UsageError("give the stock file with --stock and a folder with --out");
+    }
+    auto st = read_stock(*stock_path);
+    auto& out = io.out;
+    warn_unused(st, out);
+    auto sim = simulate(st, setup);
+    std::filesystem::path folder(*dir);
+    std::filesystem::create_directories(folder);
+    std::ostringstream catches;
+    sim.catches.write(catches, 1);
+    write_to(folder / "catch.csv", catches.str());
+    std::ostringstream survey;
+    sim.survey.write(survey, 3);
+    write_to(folder / "survey.csv", survey.str());
+    std::string fish = "fish,age,length,weight,mature\n";
+    for (std::size_t i = 0; i < sim.fish.size(); ++i) {
+        const auto& f = sim.fish[i];
+        fish += std::to_string(i + 1) + "," + std::to_string(f.age) + "," +
+                text::fixed(f.length, 1) + "," + text::fixed(f.weight, 1) + "," +
+                (f.mature ? "1" : "0") + "\n";
+    }
+    write_to(folder / "fish.csv", fish);
+    std::string truth = "year,recruits,ssb_t,fbar\n";
+    for (int y = sim.numbers.first_year(); y <= sim.numbers.last_year(); ++y) {
+        double fbar = 0;
+        for (int a = st.fbar_from; a <= st.fbar_to; ++a) {
+            fbar += sim.f.at(y, a) / (st.fbar_to - st.fbar_from + 1);
+        }
+        auto t = static_cast<std::size_t>(y - sim.numbers.first_year());
+        truth += std::to_string(y) + "," +
+                 text::fixed(sim.numbers.at(y, sim.numbers.first_age()), 0) + "," +
+                 text::fixed(st.tonnes(sim.ssb[t]), 0) + "," + text::fixed(fbar, 4) + "\n";
+    }
+    write_to(folder / "truth.csv", truth);
+    out << "Simulated " << st.name << " for " << setup.f.size() << " years from "
+        << setup.first_year << " with seed " << setup.seed << "\n";
+    out << "  wrote catch.csv, survey.csv, fish.csv (" << sim.fish.size()
+        << " aged fish) and truth.csv to " << folder.string() << '\n';
+    return 0;
+}
+
+constexpr std::array<Command, 21> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -1823,6 +1919,25 @@ constexpr std::array<Command, 20> commands{{
      "  --seed S          the seed of those draws; 1\n"
      "  --start-year Y    the year the projection starts; 1\n",
      project_command},
+    {"simulate", "simulate a fished stock and its data",
+     "otolithworks simulate --stock STOCK --out DIR (--f LIST | --f-start F --f-end F --years N) "
+     "[OPTIONS]",
+     "Runs the stock forward as an operating model, fished at the F given for each year with\n"
+     "recruitment from the stock file's relation and sigma, and writes the data its sampling\n"
+     "would give: the catch at age from a market sample, a survey index at age with lognormal\n"
+     "error, a sample of aged fish from the final year's catch with lengths, weights and\n"
+     "maturity, and the truth those came from. Running an assessment on the files shows how\n"
+     "close it gets.\n\n"
+     "  --f LIST          F at full selection in each year, separated by commas\n"
+     "  --f-start F       the first year's F, rising or falling in a line to --f-end\n"
+     "  --years N         how many years, with --f-start and --f-end\n"
+     "  --first-year Y    the first year; 2000\n"
+     "  --survey-cv CV    the survey's error; 0.25\n"
+     "  --survey-q Q      the survey's catchability; 0.001\n"
+     "  --sample N        fish measured from each year's catch; 1000\n"
+     "  --aged N          fish aged in the final year; 400\n"
+     "  --seed S          the seed, so a run can be repeated; 1\n",
+     simulate_command},
     {"sr", "fit stock-recruitment relations", "otolithworks sr [--model NAME|all] SHEET",
      "Fits Beverton-Holt, Ricker and hockey stick relations with lognormal errors to the\n"
      "spawning stock and recruitment of each year, compares them by AIC, and prints the log\n"
