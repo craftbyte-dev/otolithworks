@@ -1,0 +1,295 @@
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "commands.hpp"
+#include "otolithworks/age_matrix.hpp"
+#include "otolithworks/error.hpp"
+#include "otolithworks/production_fit.hpp"
+#include "otolithworks/retrospective.hpp"
+#include "otolithworks/stock.hpp"
+#include "otolithworks/table.hpp"
+#include "otolithworks/text.hpp"
+#include "otolithworks/tuning.hpp"
+#include "otolithworks/units.hpp"
+#include "otolithworks/vpa.hpp"
+
+namespace ow::cli {
+
+namespace {
+
+/// A matrix shaped like `shape` holding the stock schedule's value at each age in every year.
+AgeMatrix by_age(const AgeMatrix& shape, const std::vector<double>& values) {
+    AgeMatrix out = constant_like(shape, 0);
+    for (int y = shape.first_year(); y <= shape.last_year(); ++y) {
+        for (int a = shape.first_age(); a <= shape.last_age(); ++a) {
+            out.at(y, a) = values[static_cast<std::size_t>(a - shape.first_age())];
+        }
+    }
+    return out;
+}
+
+void check_ages(const Stock& st, const AgeMatrix& catches) {
+    const auto& s = st.schedule;
+    if (s.first_age != catches.first_age() || s.last_age() != catches.last_age() ||
+        s.plus_group != catches.plus_group()) {
+        throw InputError("the stock file's ages (" + std::to_string(s.first_age) + " to " +
+                         std::to_string(s.last_age()) + (s.plus_group ? "+" : "") +
+                         ") do not match the catch's (" + std::to_string(catches.first_age()) +
+                         " to " + std::to_string(catches.last_age()) +
+                         (catches.plus_group() ? "+" : "") + ")");
+    }
+}
+
+/// An index given on the command line as FILE or FILE@TIMING.
+AbundanceIndex index_from(const std::string& spec) {
+    AbundanceIndex idx;
+    std::string path = spec;
+    auto at = spec.rfind('@');
+    if (at != std::string::npos) {
+        auto t = text::number(spec.substr(at + 1));
+        if (!t) {
+            throw UsageError("--index takes FILE or FILE@TIMING, not " + spec);
+        }
+        idx.timing = *t;
+        path = spec.substr(0, at);
+    }
+    idx.values = AgeMatrix::read(path);
+    idx.name = std::filesystem::path(path).stem().string();
+    return idx;
+}
+
+/// The matrix in a file when one is named, or the schedule's values by age.
+AgeMatrix matrix_or(const std::optional<std::string>& path, const AgeMatrix& shape,
+                    const std::vector<double>& schedule) {
+    if (!path) {
+        return by_age(shape, schedule);
+    }
+    auto m = AgeMatrix::read(*path);
+    if (!m.same_shape(shape)) {
+        throw InputError(*path + " does not cover the catch's years and ages");
+    }
+    return m;
+}
+
+void print_matrix(const AgeMatrix& m, int places, std::ostream& out) {
+    Table t;
+    t.column("year", Table::Align::left);
+    for (int a = m.first_age(); a <= m.last_age(); ++a) {
+        t.column(std::to_string(a) + (m.plus_group() && a == m.last_age() ? "+" : ""));
+    }
+    for (int y = m.first_year(); y <= m.last_year(); ++y) {
+        std::vector<std::string> row{std::to_string(y)};
+        for (double v : m.year(y)) {
+            row.push_back(text::fixed(v, places));
+        }
+        t.row(row);
+    }
+    t.print(out);
+}
+
+}  // namespace
+
+int vpa_command(Args& args, Streams& io) {
+    auto stock_path = args.option("stock");
+    if (!stock_path) {
+        throw UsageError("give the stock file with --stock");
+    }
+    std::vector<AbundanceIndex> indices;
+    while (auto spec = args.option("index")) {
+        indices.push_back(index_from(*spec));
+    }
+    auto m_path = args.option("m");
+    auto weights_path = args.option("weights");
+    auto maturity_path = args.option("maturity");
+    auto terminal = args.number("terminal-f");
+    int peels = static_cast<int>(args.number("retro").value_or(0));
+    bool pope = args.flag("pope");
+    bool matrices = args.flag("matrices");
+    auto files = args.finish(1, 1);
+    auto st = read_stock(*stock_path);
+    auto catches = AgeMatrix::read(files[0]);
+    check_ages(st, catches);
+    auto& out = io.out;
+    warn_unused(st, out);
+    auto m = matrix_or(m_path, catches, st.schedule.m);
+    auto weights = matrix_or(weights_path, catches, st.schedule.stock_weight);
+    auto maturity = matrix_or(maturity_path, catches, st.schedule.maturity);
+
+    TuningOptions o;
+    o.vpa.pope = pope;
+    if (terminal) {
+        if (!(*terminal > 0)) {
+            throw UsageError("--terminal-f must be positive");
+        }
+        for (double s : st.schedule.selectivity) {
+            o.vpa.terminal_f.push_back(std::max(*terminal * s, 1e-4));
+        }
+    }
+    Vpa v;
+    std::optional<TunedVpa> tuned;
+    if (indices.empty()) {
+        if (!terminal) {
+            throw UsageError("give --terminal-f, or one or more --index files to tune to");
+        }
+        v = vpa(catches, m, o.vpa);
+    } else {
+        tuned = tune(catches, m, indices, o);
+        v = tuned->vpa;
+    }
+    double fb = st.schedule.f_before_spawning;
+    double mb = st.schedule.m_before_spawning;
+    auto ssb = v.ssb(weights, maturity, m, fb, mb);
+    auto fbar = v.fbar(st.fbar_from, st.fbar_to);
+    auto rec = v.recruits();
+    auto landed = catches.totals();
+    auto landed_weight = catches.totals(by_age(catches, st.schedule.catch_weight));
+    out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
+        << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
+    if (tuned) {
+        out << "  tuned to " << indices.size() << (indices.size() == 1 ? " index" : " indices")
+            << " in " << tuned->iterations << " iterations"
+            << (tuned->converged ? "" : ", without converging") << '\n';
+    }
+    out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
+    Table t;
+    t.column("year", Table::Align::left)
+        .column("recruits age " + std::to_string(catches.first_age()))
+        .column("SSB t")
+        .column("F" + std::to_string(st.fbar_from) + "-" + std::to_string(st.fbar_to))
+        .column("catch")
+        .column("catch t");
+    for (std::size_t i = 0; i < ssb.size(); ++i) {
+        t.row({std::to_string(catches.first_year() + static_cast<int>(i)), text::fixed(rec[i], 0),
+               text::fixed(st.tonnes(ssb[i]), 0), text::fixed(fbar[i], 3),
+               text::fixed(landed[i], 0), text::fixed(st.tonnes(landed_weight[i]), 0)});
+    }
+    t.print(out);
+    if (tuned) {
+        out << "\ncatchability by index and age (log q)\n";
+        Table q;
+        q.column("index", Table::Align::left);
+        for (int a = catches.first_age(); a <= catches.last_age(); ++a) {
+            q.column(std::to_string(a));
+        }
+        for (std::size_t i = 0; i < indices.size(); ++i) {
+            std::vector<std::string> row{indices[i].name};
+            for (double lq : tuned->log_q[i]) {
+                row.push_back(std::isnan(lq) ? "" : text::fixed(lq, 2));
+            }
+            q.row(row);
+        }
+        q.print(out);
+    }
+    if (matrices) {
+        out << "\nnumbers at age\n";
+        print_matrix(v.n, 0, out);
+        out << "\nfishing mortality at age\n";
+        print_matrix(v.f, 3, out);
+    }
+    if (peels > 0) {
+        if (!tuned) {
+            throw UsageError("--retro needs an index to tune each peel to");
+        }
+        Biomass b{weights, maturity, fb, mb, st.fbar_from, st.fbar_to};
+        auto r = retrospective(catches, m, indices, o, b, peels);
+        out << "\nretrospective over " << peels << " peels, Mohn's rho\n";
+        out << "  SSB " << text::fixed(r.rho_ssb, 3) << ", F-bar " << text::fixed(r.rho_fbar, 3)
+            << ", recruits " << text::fixed(r.rho_recruits, 3) << '\n';
+        if (std::fabs(r.rho_ssb) > 0.2 || std::fabs(r.rho_fbar) > 0.2) {
+            out << "  a rho beyond 0.2 points to a retrospective pattern worth looking into\n";
+        }
+    }
+    return 0;
+}
+
+int production_command(Args& args, Streams& io) {
+    ProductionOptions o;
+    o.model = parse_production(args.option("model").value_or("schaefer"));
+    if (auto shape = args.number("shape")) {
+        if (o.model != Production::pella_tomlinson) {
+            throw UsageError("--shape belongs to the pella-tomlinson model");
+        }
+        if (!(*shape > 0)) {
+            throw UsageError("--shape must be positive");
+        }
+        o.shape = *shape;
+    }
+    if (auto d = args.option("depletion")) {
+        if (text::iequals(*d, "free")) {
+            o.depletion = std::nullopt;
+        } else if (auto v = text::number(*d)) {
+            o.depletion = *v;
+        } else {
+            throw UsageError("--depletion takes a share of K or 'free'");
+        }
+    }
+    auto files = args.finish(1, 1);
+    auto sheet = load_sheet(files[0], io);
+    auto yc = sheet.need({"year"}, "year");
+    auto cc = sheet.need({"catch", "landings", "catch_t"}, "catch");
+    auto ic = sheet.need({"index", "cpue", "survey"}, "index");
+    std::vector<int> years;
+    std::vector<double> catches;
+    std::vector<double> index;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        years.push_back(sheet.integer(r, yc));
+        catches.push_back(sheet.number(r, cc));
+        index.push_back(
+            sheet.maybe_number(r, ic).value_or(std::numeric_limits<double>::quiet_NaN()));
+    }
+    auto fit = fit_production(catches, index, o);
+    int parameters = 2 + (o.depletion ? 0 : 1);
+    auto& out = io.out;
+    out << to_string(o.model) << " production model fitted to " << fit.n << " years of index, "
+        << years.front() << " to " << years.back() << "\n\n";
+    Table t;
+    t.column("", Table::Align::left).column("value");
+    t.row({"r", text::fixed(fit.model.r, 4)});
+    t.row({"K", text::fixed(fit.model.k, 0)});
+    if (o.model == Production::pella_tomlinson) {
+        t.row({"shape", text::fixed(fit.model.p, 3)});
+    }
+    t.row({"q", text::format(fit.q, 8)});
+    t.row({"B1 / K" + std::string(o.depletion ? " (fixed)" : ""), text::fixed(fit.depletion, 3)});
+    t.row({"MSY", text::fixed(fit.model.msy(), 0)});
+    t.row({"Bmsy", text::fixed(fit.model.b_msy(), 0)});
+    t.row({"Fmsy", text::fixed(fit.model.f_msy(), 4)});
+    t.row({"log residual sd", text::fixed(fit.sigma, 3)});
+    t.row({"AIC", text::fixed(fit.aic(parameters), 2)});
+    t.print(out);
+    if (fit.crashed > 0) {
+        out << "\n  in " << fit.crashed
+            << " years the catch was more than the fitted stock could yield\n";
+    }
+    out << "\nby year\n";
+    Table y;
+    y.column("year", Table::Align::left)
+        .column("catch")
+        .column("biomass")
+        .column("B/Bmsy")
+        .column("F/Fmsy")
+        .column("index")
+        .column("fitted")
+        .column("residual");
+    auto b = fit.b_ratio();
+    auto f = fit.f_ratio(catches);
+    for (std::size_t i = 0; i < years.size(); ++i) {
+        bool seen = !std::isnan(index[i]);
+        y.row({std::to_string(years[i]), text::format(catches[i], 1),
+               text::fixed(fit.biomass[i], 0), text::fixed(b[i], 2), text::fixed(f[i], 2),
+               seen ? text::format(index[i], 4) : "", text::format(fit.q * fit.biomass[i], 4),
+               seen ? text::fixed(fit.residuals[i], 3) : ""});
+    }
+    y.print(out);
+    out << "\n  next year's biomass " << text::fixed(fit.biomass.back(), 0)
+        << ", replacement yield " << text::fixed(fit.model.replacement_yield(fit.biomass.back()), 0)
+        << '\n';
+    return 0;
+}
+
+}  // namespace ow::cli

@@ -70,7 +70,16 @@ otolithworks_sanitize(otolithworks_core)
 
 add_library(otolithworks_cli
   src/cli/args.cpp
-  src/cli/cli.cpp)
+  src/cli/assessment_commands.cpp
+  src/cli/biology_commands.cpp
+  src/cli/cli.cpp
+  src/cli/common.cpp
+  src/cli/forecast_commands.cpp
+  src/cli/index_commands.cpp
+  src/cli/length_commands.cpp
+  src/cli/otolith_commands.cpp
+  src/cli/population_commands.cpp
+  src/cli/yield_commands.cpp)
 add_library(otolithworks::cli ALIAS otolithworks_cli)
 target_link_libraries(otolithworks_cli PUBLIC otolithworks::core)
 otolithworks_warnings(otolithworks_cli)
