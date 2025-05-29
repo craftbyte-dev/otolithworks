@@ -16,7 +16,11 @@ add_executable(otolithworks_tests
   back_calculation_test.cpp
   baranov_test.cpp
   catch_curve_test.cpp
+  cli_assessment_test.cpp
+  cli_biology_test.cpp
+  cli_length_test.cpp
   cli_test.cpp
+  cli_yield_test.cpp
   cpue_test.cpp
   depletion_test.cpp
   equilibrium_test.cpp
