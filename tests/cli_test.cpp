@@ -30,3 +30,15 @@ TEST_CASE("the program describes itself", "[cli]") {
     CHECK(unknown.status == 2);
     CHECK_THAT(unknown.err, ContainsSubstring("unknown command 'fly'"));
 }
+
+TEST_CASE("help files describes every file the commands read", "[cli]") {
+    auto r = run({"help", "files"});
+    CHECK(r.status == 0);
+    for (const char* section :
+         {"stock file (.ini)", "[recruitment]", "age readings", "otolith radii",
+          "catch at age and indices", "logbook", "strata: stratum, area", "numbers at age"}) {
+        INFO(section);
+        CHECK_THAT(r.out, ContainsSubstring(section));
+    }
+    CHECK_THAT(run({"help"}).out, ContainsSubstring("help files"));
+}

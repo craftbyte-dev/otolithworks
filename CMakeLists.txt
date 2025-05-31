@@ -74,6 +74,7 @@ add_library(otolithworks_cli
   src/cli/biology_commands.cpp
   src/cli/cli.cpp
   src/cli/common.cpp
+  src/cli/file_formats.cpp
   src/cli/forecast_commands.cpp
   src/cli/index_commands.cpp
   src/cli/length_commands.cpp
