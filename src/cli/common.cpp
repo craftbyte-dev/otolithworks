@@ -6,8 +6,13 @@
 
 #include "otolithworks/error.hpp"
 #include "otolithworks/text.hpp"
+#include "otolithworks/version.hpp"
 
 namespace ow::cli {
+
+std::string generator() {
+    return std::string("otolithworks ") + ow::version;
+}
 
 Sheet load_sheet(const std::string& path, Streams& io) {
     if (path == "-") {

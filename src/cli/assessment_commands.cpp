@@ -9,6 +9,7 @@
 #include "commands.hpp"
 #include "otolithworks/age_matrix.hpp"
 #include "otolithworks/error.hpp"
+#include "otolithworks/json.hpp"
 #include "otolithworks/production_fit.hpp"
 #include "otolithworks/retrospective.hpp"
 #include "otolithworks/stock.hpp"
@@ -110,6 +111,7 @@ int vpa_command(Args& args, Streams& io) {
     int peels = static_cast<int>(args.number("retro").value_or(0));
     bool pope = args.flag("pope");
     bool matrices = args.flag("matrices");
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     auto st = read_stock(*stock_path);
     auto catches = AgeMatrix::read(files[0]);
@@ -148,6 +150,28 @@ int vpa_command(Args& args, Streams& io) {
     auto rec = v.recruits();
     auto landed = catches.totals();
     auto landed_weight = catches.totals(by_age(catches, st.schedule.catch_weight));
+    if (json) {
+        std::vector<double> ssb_t;
+        for (double s : ssb) {
+            ssb_t.push_back(st.tonnes(s));
+        }
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("stock").value(st.name);
+        j.key("first_year").value(catches.first_year()).key("last_year").value(catches.last_year());
+        j.key("recruits").numbers(rec).key("ssb_tonnes").numbers(ssb_t);
+        j.key("fbar").numbers(fbar).key("catch").numbers(landed);
+        if (tuned) {
+            j.key("iterations").value(tuned->iterations).key("converged").value(tuned->converged);
+            j.key("log_q").begin_object();
+            for (std::size_t i = 0; i < indices.size(); ++i) {
+                j.key(indices[i].name).numbers(tuned->log_q[i]);
+            }
+            j.end_object();
+        }
+        j.key("terminal_f").numbers(v.f.year(catches.last_year()));
+        j.end_object().finish();
+        return 0;
+    }
     out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
         << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
     if (tuned) {

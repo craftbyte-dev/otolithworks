@@ -79,7 +79,8 @@ constexpr std::array<Command, 21> commands{{
      "  --length COL   the column of lengths; length, length_cm or tl by default\n"
      "  --level P      the confidence level of the limits; 0.95\n"
      "  --bootstrap N  also refit N resamples of the fish for percentile limits\n"
-     "  --seed S       the seed of the resampling, so a run can be repeated; 1\n",
+     "  --seed S       the seed of the resampling, so a run can be repeated; 1\n"
+     "  --json         write the fit and the mean lengths at age as JSON\n",
      growth_command},
     {"lbi", "judge a fishery from the lengths in its catch",
      "otolithworks lbi (--stock FILE | --linf L --k K --m M --lmat L) [--lc L] [--width W] "
@@ -244,7 +245,8 @@ constexpr std::array<Command, 21> commands{{
      "  --maturity FILE      maturity by year and age\n"
      "  --pope               use Pope's approximation\n"
      "  --matrices           also print the numbers and F at age\n"
-     "  --retro N            run a retrospective of N peels and print Mohn's rho\n",
+     "  --retro N            run a retrospective of N peels and print Mohn's rho\n"
+     "  --json               write the series by year and the tuning as JSON\n",
      vpa_command},
     {"ypr", "work out yield and spawning stock per recruit",
      "otolithworks ypr [--fmax F] [--step S] [--schedule] STOCK",
@@ -253,7 +255,8 @@ constexpr std::array<Command, 21> commands{{
      "leaves 40, 35, 30 and 20 percent of the unfished spawning stock per recruit.\n\n"
      "  --fmax F      the highest F of the table; 2\n"
      "  --step S      the step between rows; 0.1\n"
-     "  --schedule    also print the weights, maturity, selectivity and M at age\n",
+     "  --schedule    also print the weights, maturity, selectivity and M at age\n"
+     "  --json        write the curve and the reference points as JSON\n",
      ypr_command},
 }};
 

@@ -77,6 +77,11 @@ TEST_CASE("growth fits a curve and tabulates mean length at age", "[cli]") {
     CHECK(boot.status == 0);
     CHECK_THAT(boot.out, ContainsSubstring("bootstrap of 50 resamples"));
     CHECK(run({"growth", "--bootstrap", "2.5", "-"}, aged()).status == 2);
+    auto json = run({"growth", "--json", "-"}, aged());
+    CHECK(json.status == 0);
+    CHECK_THAT(json.out, ContainsSubstring("\"generator\": \"otolithworks 0."));
+    CHECK_THAT(json.out, ContainsSubstring("\"model\": \"von Bertalanffy\""));
+    CHECK_THAT(json.out, ContainsSubstring("\"mean_length_at_age\": ["));
 }
 
 TEST_CASE("growth compares the three curves", "[cli]") {

@@ -11,6 +11,7 @@
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth.hpp"
 #include "otolithworks/growth_fit.hpp"
+#include "otolithworks/json.hpp"
 #include "otolithworks/length_weight.hpp"
 #include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/ogive.hpp"
@@ -53,6 +54,7 @@ int growth_command(Args& args, Streams& io) {
     auto model_name = args.option("model").value_or("von bertalanffy");
     auto replicates = args.number("bootstrap");
     auto seed = args.number("seed").value_or(1);
+    bool json = args.flag("json");
     double level = level_of(args);
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
@@ -100,6 +102,23 @@ int growth_command(Args& args, Streams& io) {
     auto model = parse_growth_model(model_name);
     auto fit = fit_or_explain(ages, lengths, model);
     auto ci = fit.intervals(level);
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator());
+        j.key("model").value(to_string(model)).key("fish").value(static_cast<int>(fit.n));
+        j.key("linf").value(fit.growth.linf).key("k").value(fit.growth.k);
+        j.key("t0").value(fit.growth.t0);
+        j.key("se").numbers(fit.se);
+        j.key("residual_sd").value(fit.sigma).key("aic").value(fit.aic());
+        j.key("mean_length_at_age").begin_array();
+        for (const auto& row : mean_length_at_age(ages, lengths)) {
+            j.begin_object().key("age").value(row.age).key("fish").value(static_cast<int>(row.n));
+            j.key("mean").value(row.mean).key("fitted").value(fit.growth.length(row.mean_age));
+            j.end_object();
+        }
+        j.end_array().end_object().finish();
+        return 0;
+    }
     out << to_string(model) << " growth from " << fit.n << " fish\n\n";
     Table t;
     t.column("", Table::Align::left)

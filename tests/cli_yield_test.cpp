@@ -23,6 +23,10 @@ TEST_CASE("ypr tabulates per recruit values and reference points", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("Fmax"));
     CHECK_THAT(r.out, ContainsSubstring("F0.1"));
     CHECK_THAT(r.out, ContainsSubstring("F40%"));
+    auto json = run({"ypr", "--json", "--fmax", "0.5", path});
+    CHECK(json.status == 0);
+    CHECK_THAT(json.out, ContainsSubstring("\"reference_points\": {"));
+    CHECK_THAT(json.out, ContainsSubstring("\"F0.1\": 0."));
     auto typo = scratch("ypr-typo.ini", std::string(whiting_stock) + "[growth curve]\nlinfx = 3\n");
     auto w = run({"ypr", typo});
     CHECK_THAT(w.out, ContainsSubstring("warning: the stock file's line"));

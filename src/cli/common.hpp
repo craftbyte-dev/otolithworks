@@ -35,6 +35,10 @@ double level_of(Args& args);
 /// A level as the column headings print it: "95%".
 std::string percent(double level);
 
+/// "otolithworks 0.1.0", which every JSON document carries so a file found later says what
+/// wrote it.
+std::string generator();
+
 /// Warns about each key in the stock file that nothing read, which is usually a misspelling.
 void warn_unused(const Stock& st, std::ostream& out);
 

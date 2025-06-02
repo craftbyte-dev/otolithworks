@@ -1,11 +1,14 @@
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "commands.hpp"
 #include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
+#include "otolithworks/json.hpp"
 #include "otolithworks/per_recruit.hpp"
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/stock.hpp"
@@ -40,14 +43,55 @@ int ypr_command(Args& args, Streams& io) {
     double top = args.number("fmax").value_or(2);
     double step = args.number("step").value_or(0.1);
     bool show = args.flag("schedule");
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     if (!(top > 0) || !(step > 0)) {
         throw UsageError("--fmax and --step must be positive");
     }
     auto st = read_stock(files[0]);
     auto& out = io.out;
-    warn_unused(st, out);
     const auto& s = st.schedule;
+    int steps = static_cast<int>(std::floor(top / step + 1e-9));
+    std::vector<PerRecruit> curve;
+    for (int i = 0; i <= steps; ++i) {
+        curve.push_back(per_recruit(s, step * i));
+    }
+    std::vector<std::pair<std::string, std::optional<double>>> points;
+    points.emplace_back("Fmax", f_max(s));
+    try {
+        points.emplace_back("F0.1", f_01(s));
+    } catch (const EstimateError&) {
+        points.emplace_back("F0.1", std::nullopt);
+    }
+    for (double target : {0.40, 0.35, 0.30, 0.20}) {
+        std::string name = "F" + text::format(100 * target, 0) + "%";
+        try {
+            points.emplace_back(name, f_spr(s, target));
+        } catch (const EstimateError&) {
+            points.emplace_back(name, std::nullopt);
+        }
+    }
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("stock").value(st.name);
+        j.key("curve").begin_array();
+        for (const auto& r : curve) {
+            j.begin_object().key("f").value(r.f).key("yield_per_recruit").value(r.yield);
+            j.key("ssb_per_recruit").value(r.ssb).key("spr").value(r.spr).end_object();
+        }
+        j.end_array().key("reference_points").begin_object();
+        for (const auto& [name, f] : points) {
+            j.key(name);
+            if (f) {
+                j.value(*f);
+            } else {
+                j.null();
+            }
+        }
+        j.end_object().end_object().finish();
+        return 0;
+    }
+    warn_unused(st, out);
     out << "Per recruit analysis of " << st.name << "\n";
     if (show) {
         out << '\n';
@@ -56,9 +100,7 @@ int ypr_command(Args& args, Streams& io) {
     out << '\n';
     Table t;
     t.column("F").column("yield/R").column("catch/R").column("SSB/R").column("SPR");
-    int steps = static_cast<int>(std::floor(top / step + 1e-9));
-    for (int i = 0; i <= steps; ++i) {
-        auto r = per_recruit(s, step * i);
+    for (const auto& r : curve) {
         t.row({text::fixed(r.f, 2), text::fixed(r.yield, 2), text::fixed(r.catch_numbers, 4),
                text::fixed(r.ssb, 1), text::fixed(r.spr, 3)});
     }
@@ -66,27 +108,13 @@ int ypr_command(Args& args, Streams& io) {
     out << "\nreference points\n";
     Table ref;
     ref.column("", Table::Align::left).column("F").column("yield/R").column("SPR");
-    auto add = [&](const std::string& name, double f) {
-        auto r = per_recruit(s, f);
-        ref.row({name, text::fixed(f, 3), text::fixed(r.yield, 2), text::fixed(r.spr, 3)});
-    };
-    if (auto fmax = f_max(s)) {
-        add("Fmax", *fmax);
-    } else {
-        ref.row({"Fmax", "none", "", ""});
-    }
-    try {
-        add("F0.1", f_01(s));
-    } catch (const EstimateError&) {
-        ref.row({"F0.1", "none", "", ""});
-    }
-    for (double target : {0.40, 0.35, 0.30, 0.20}) {
-        std::string name = "F" + text::format(100 * target, 0) + "%";
-        try {
-            add(name, f_spr(s, target));
-        } catch (const EstimateError&) {
+    for (const auto& [name, f] : points) {
+        if (!f) {
             ref.row({name, "none", "", ""});
+            continue;
         }
+        auto r = per_recruit(s, *f);
+        ref.row({name, text::fixed(*f, 3), text::fixed(r.yield, 2), text::fixed(r.spr, 3)});
     }
     ref.print(out);
     return 0;

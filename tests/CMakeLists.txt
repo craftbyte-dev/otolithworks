@@ -27,6 +27,7 @@ add_executable(otolithworks_tests
   growth_fit_test.cpp
   growth_test.cpp
   ini_test.cpp
+  json_test.cpp
   length_based_test.cpp
   length_frequency_test.cpp
   length_weight_test.cpp

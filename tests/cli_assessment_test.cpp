@@ -97,6 +97,12 @@ TEST_CASE("vpa reconstructs a stock tuned to a survey", "[cli]") {
     CHECK_THAT(retro.out, ContainsSubstring("SSB 0.000"));
     CHECK_THAT(r.out, ContainsSubstring("numbers in thousands, biomass in tonnes"));
     CHECK_THAT(r.out, ContainsSubstring("SSB t"));
+    auto json =
+        run({"vpa", "--json", "--stock", files.stock, "--index", files.survey, files.catches});
+    CHECK(json.status == 0);
+    CHECK_THAT(json.out, ContainsSubstring("\"first_year\": 2012"));
+    CHECK_THAT(json.out, ContainsSubstring("\"log_q\": {"));
+    CHECK_THAT(json.out, ContainsSubstring("\"converged\": true"));
     forget(files);
 }
 

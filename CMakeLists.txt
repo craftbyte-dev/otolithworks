@@ -30,6 +30,7 @@ add_library(otolithworks_core
   src/growth.cpp
   src/growth_fit.cpp
   src/ini.cpp
+  src/json.cpp
   src/length_based.cpp
   src/length_frequency.cpp
   src/length_weight.cpp
