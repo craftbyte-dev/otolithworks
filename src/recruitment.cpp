@@ -184,6 +184,7 @@ RecruitmentFit fit_recruitment(std::span<const double> ssb, std::span<const doub
         fit.residuals.push_back(std::log(recruits[i]) - std::log(fit.relation.recruits(ssb[i])));
     }
     fit.sigma = std::sqrt(best.value / (static_cast<double>(fit.n) - 2));
+    fit.flat = model == Recruitment::beverton_holt && fit.relation.b * s_min > 20;
     double num = 0;
     double den = 0;
     for (std::size_t i = 0; i < fit.residuals.size(); ++i) {

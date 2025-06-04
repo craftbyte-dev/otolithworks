@@ -55,6 +55,9 @@ struct RecruitmentFit {
     double rho = 0;
     std::vector<double> residuals;
     std::size_t n = 0;
+    /// A Beverton-Holt fit whose curve has flattened to its ceiling a / b before the smallest
+    /// spawning stock: the data show recruitment without any relation to the stock.
+    bool flat = false;
     double aic() const;
 };
 

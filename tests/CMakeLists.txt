@@ -24,6 +24,7 @@ add_executable(otolithworks_tests
   cpue_test.cpp
   depletion_test.cpp
   equilibrium_test.cpp
+  examples_test.cpp
   growth_fit_test.cpp
   growth_test.cpp
   ini_test.cpp
@@ -56,6 +57,8 @@ add_executable(otolithworks_tests
   vpa_test.cpp)
 target_link_libraries(otolithworks_tests PRIVATE otolithworks::cli Catch2::Catch2WithMain)
 target_include_directories(otolithworks_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cli)
+target_compile_definitions(otolithworks_tests PRIVATE
+  OTOLITHWORKS_EXAMPLES="${PROJECT_SOURCE_DIR}/examples")
 otolithworks_warnings(otolithworks_tests)
 otolithworks_coverage(otolithworks_tests)
 otolithworks_sanitize(otolithworks_tests)

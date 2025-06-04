@@ -163,6 +163,15 @@ std::string fixed(double value, int places) {
     return out;
 }
 
+std::string significant(double value, int digits) {
+    if (!std::isfinite(value)) {
+        return fixed(value, 0);
+    }
+    char buffer[64];
+    std::snprintf(buffer, sizeof buffer, "%.*g", digits, value);
+    return buffer;
+}
+
 std::string format(double value, int places) {
     std::string out = fixed(value, places);
     if (out.find('.') != std::string::npos && std::isfinite(value)) {

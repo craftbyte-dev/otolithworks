@@ -109,6 +109,19 @@ TEST_CASE("residual spread and autocorrelation", "[recruitment]") {
     CHECK(std::isfinite(ricker.aic()));
 }
 
+TEST_CASE("a flat recruitment drives Beverton-Holt to its ceiling", "[recruitment]") {
+    std::vector<double> s{100, 120, 140, 160, 180, 200, 220};
+    std::vector<double> r{5000, 5400, 4700, 5100, 4900, 5300, 5000};
+    auto fit = ow::fit_recruitment(s, r, Recruitment::beverton_holt);
+    CHECK(fit.flat);
+    CHECK(fit.relation.a / fit.relation.b == Approx(5050).epsilon(0.02));
+    StockRecruit truth{Recruitment::beverton_holt, 8, 0.006};
+    std::vector<double> ps;
+    std::vector<double> pr;
+    pairs(truth, 0, ps, pr);
+    CHECK_FALSE(ow::fit_recruitment(ps, pr, Recruitment::beverton_holt).flat);
+}
+
 TEST_CASE("fits refuse too little or impossible data", "[recruitment]") {
     std::vector<double> two{10, 20};
     CHECK_THROWS_AS(ow::fit_recruitment(two, two, Recruitment::ricker), ow::EstimateError);

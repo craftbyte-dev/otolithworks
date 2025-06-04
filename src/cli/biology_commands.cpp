@@ -239,7 +239,7 @@ int maturity_command(Args& args, Streams& io) {
         by_age ? sheet.need({"age"}, "age")
                : sheet.need({"length", "length_cm", "length_mm", "total_length", "tl"}, "length");
     auto mc = sheet.need({"mature", "maturity", "mat"}, "maturity");
-    auto total = sheet.column({"fish", "total", "n", "count"});
+    auto total = sheet.column({"total", "examined", "fish_total"});
     Ogive o;
     double fish = 0;
     if (total) {

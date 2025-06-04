@@ -81,6 +81,47 @@ jobs:
       - name: test
         run: ctest --test-dir build --output-on-failure --parallel 4
 
+  examples:
+    name: examples
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 -DOTOLITHWORKS_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: run every command over the examples
+        run: |
+          set -e
+          bin=build/otolithworks
+          w=examples/north-shoal-whiting
+          $bin growth --model all $w/fish.csv
+          $bin growth --bootstrap 100 --json $w/fish.csv > build/growth.json
+          $bin lw $w/fish.csv
+          $bin maturity $w/fish.csv
+          $bin alk --key --fill $w/fish.csv $w/market-lengths.csv
+          $bin lengths --mls 27 $w/market-lengths.csv
+          $bin lbi --stock $w/whiting.ini $w/market-lengths.csv
+          $bin mortality --stock $w/whiting.ini --temperature 9
+          $bin catchcurve --m 0.25 $w/catch-2024.csv
+          $bin ypr --schedule $w/whiting.ini
+          $bin sr $w/recruitment.csv
+          $bin msy $w/whiting.ini
+          $bin vpa --stock $w/whiting.ini --index $w/survey.csv@0.6 --retro 5 --matrices $w/catch.csv
+          $bin vpa --json --stock $w/whiting.ini --index $w/survey.csv@0.6 $w/catch.csv > build/vpa.json
+          $bin project --stock $w/whiting.ini --from-f 0.6 --rule ices --f 0.29 --btrigger 150000 --blim 100000 --replicates 200 --years 10
+          $bin simulate --stock $w/whiting.ini --out build/simulated --f-start 0.3 --f-end 0.7 --years 12
+          $bin precision examples/otoliths/readings.csv
+          $bin backcalc --method bph examples/otoliths/radii.csv
+          $bin cpue --factors vessel,month --delta examples/fisheries/logbook.csv
+          $bin production examples/fisheries/production.csv
+          $bin survey --strata examples/surveys/strata.csv --allocate 40 examples/surveys/tows.csv
+          $bin mark examples/surveys/census.csv
+          $bin mark --marked 400 --caught 350 --recaptured 61
+          $bin depletion examples/surveys/depletion.csv
+          $bin depletion --removal examples/surveys/removal.csv
+          $bin help files
+
   coverage:
     name: coverage
     runs-on: ubuntu-24.04

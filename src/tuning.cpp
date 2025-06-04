@@ -132,7 +132,12 @@ TunedVpa tune(const AgeMatrix& catches, const AgeMatrix& m,
                 weights += w;
             }
             if (weights > 0) {
-                next[k] = f_from_n(catches.at(yn, a), std::exp(sum / weights), m.at(yn, a));
+                double f = f_from_n(catches.at(yn, a), std::exp(sum / weights), m.at(yn, a));
+                // Damp the step by taking the geometric mean with the last F: the iteration can
+                // otherwise swing back and forth on an age with few fish left in the catch.
+                if (std::isfinite(f)) {
+                    next[k] = std::clamp(std::sqrt(f * vo.terminal_f[k]), 1e-4, 5.0);
+                }
             }
         }
         // Ages with no index follow the oldest age rule from the ages below them.

@@ -73,6 +73,13 @@ TEST_CASE("fixed prints exactly the places asked for", "[text]") {
     CHECK(text::fixed(2.5, 0) == "2");
 }
 
+TEST_CASE("significant keeps the figures asked for", "[text]") {
+    CHECK(text::significant(0.000018734, 4) == "1.873e-05");
+    CHECK(text::significant(22.722575, 4) == "22.72");
+    CHECK(text::significant(250654031410633.6, 4) == "2.507e+14");
+    CHECK(text::significant(1500, 4) == "1500");
+}
+
 TEST_CASE("format drops trailing zeros", "[text]") {
     CHECK(text::format(0.2, 3) == "0.2");
     CHECK(text::format(41.0, 2) == "41");

@@ -1,0 +1,223 @@
+trip,year,vessel,month,catch,effort
+1,2015,Morning Star,Jan,597.7,17.5
+2,2015,Morning Star,Apr,882.8,19.6
+3,2015,Morning Star,Jul,842.2,17.9
+4,2015,Morning Star,Oct,872.6,19.0
+5,2015,Morning Star,Jan,444.9,14.5
+6,2015,Morning Star,Apr,630.9,19.0
+7,2015,Morning Star,Jul,745.4,14.6
+8,2015,Morning Star,Oct,209.9,12.2
+9,2015,Morning Star,Jan,416.7,14.3
+10,2015,Kittiwake,Apr,1356.0,16.2
+11,2015,Kittiwake,Jul,955.2,17.1
+12,2015,Kittiwake,Oct,499.1,10.3
+13,2015,Kittiwake,Jan,0,13.1
+14,2015,Kittiwake,Apr,722.7,11.8
+15,2015,Kittiwake,Jul,647.6,10.7
+16,2015,Northern Light,Jul,1737.9,15.6
+17,2015,Northern Light,Oct,2160.0,21.6
+18,2015,Silver Dawn,Oct,810.7,14.6
+19,2015,Silver Dawn,Jan,577.4,11.3
+20,2015,Silver Dawn,Apr,1320.1,14.6
+21,2015,Silver Dawn,Jul,916.1,15.2
+22,2016,Morning Star,Jan,549.3,15.2
+23,2016,Morning Star,Apr,365.3,11.9
+24,2016,Morning Star,Jul,733.4,14.8
+25,2016,Morning Star,Oct,594.5,18.0
+26,2016,Morning Star,Jan,531.6,21.4
+27,2016,Morning Star,Apr,329.8,12.4
+28,2016,Morning Star,Jul,571.8,16.7
+29,2016,Morning Star,Oct,926.6,21.6
+30,2016,Morning Star,Jan,243.9,10.6
+31,2016,Kittiwake,Apr,1257.0,18.9
+32,2016,Kittiwake,Jul,919.3,16.7
+33,2016,Kittiwake,Oct,975.9,16.7
+34,2016,Kittiwake,Jan,528.6,18.0
+35,2016,Kittiwake,Apr,848.3,13.6
+36,2016,Kittiwake,Jul,1195.4,11.5
+37,2016,Northern Light,Jul,1896.8,15.8
+38,2016,Northern Light,Oct,974.3,11.0
+39,2016,Silver Dawn,Oct,896.7,20.1
+40,2016,Silver Dawn,Jan,0,21.3
+41,2016,Silver Dawn,Apr,1648.3,21.6
+42,2016,Silver Dawn,Jul,1171.7,15.0
+43,2017,Morning Star,Jan,503.0,13.3
+44,2017,Morning Star,Apr,409.8,11.7
+45,2017,Morning Star,Jul,667.8,14.1
+46,2017,Morning Star,Oct,679.7,17.4
+47,2017,Morning Star,Jan,587.0,15.3
+48,2017,Morning Star,Apr,409.3,11.8
+49,2017,Morning Star,Jul,633.6,16.5
+50,2017,Morning Star,Oct,619.9,18.0
+51,2017,Kittiwake,Apr,906.4,17.4
+52,2017,Kittiwake,Jul,430.8,16.0
+53,2017,Kittiwake,Oct,916.7,18.1
+54,2017,Kittiwake,Jan,417.3,13.7
+55,2017,Kittiwake,Apr,1151.0,21.4
+56,2017,Kittiwake,Jul,761.1,11.9
+57,2017,Northern Light,Jul,1054.1,17.1
+58,2017,Northern Light,Oct,1159.9,11.2
+59,2017,Northern Light,Jan,1156.6,18.2
+60,2017,Silver Dawn,Oct,1548.8,21.9
+61,2017,Silver Dawn,Jan,1959.9,21.3
+62,2017,Silver Dawn,Apr,1915.0,20.6
+63,2017,Silver Dawn,Jul,901.6,18.4
+64,2018,Morning Star,Jan,425.3,19.3
+65,2018,Morning Star,Apr,768.0,17.5
+66,2018,Morning Star,Jul,583.5,16.6
+67,2018,Morning Star,Oct,484.8,19.8
+68,2018,Morning Star,Jan,475.2,17.7
+69,2018,Morning Star,Apr,535.1,20.5
+70,2018,Morning Star,Jul,367.8,12.1
+71,2018,Morning Star,Oct,430.8,11.6
+72,2018,Kittiwake,Apr,0,16.4
+73,2018,Kittiwake,Jul,1052.3,15.9
+74,2018,Kittiwake,Oct,832.1,16.8
+75,2018,Kittiwake,Jan,753.4,19.6
+76,2018,Kittiwake,Apr,894.0,19.7
+77,2018,Kittiwake,Jul,729.2,11.3
+78,2018,Northern Light,Jul,1746.1,15.0
+79,2018,Northern Light,Oct,1044.5,18.7
+80,2018,Northern Light,Jan,939.0,14.8
+81,2018,Silver Dawn,Oct,1911.2,19.2
+82,2018,Silver Dawn,Jan,835.0,20.8
+83,2018,Silver Dawn,Apr,528.3,15.1
+84,2018,Silver Dawn,Jul,584.9,10.5
+85,2018,Orcadia,Jan,965.2,11.2
+86,2019,Morning Star,Jan,346.9,12.3
+87,2019,Morning Star,Apr,0,14.2
+88,2019,Morning Star,Jul,425.7,11.9
+89,2019,Morning Star,Oct,674.8,20.8
+90,2019,Morning Star,Jan,423.0,18.2
+91,2019,Morning Star,Apr,505.4,14.8
+92,2019,Morning Star,Jul,0,10.3
+93,2019,Kittiwake,Apr,805.9,19.0
+94,2019,Kittiwake,Jul,1151.8,19.3
+95,2019,Kittiwake,Oct,885.2,16.0
+96,2019,Kittiwake,Jan,521.1,20.5
+97,2019,Kittiwake,Apr,857.9,19.4
+98,2019,Kittiwake,Jul,1701.4,19.8
+99,2019,Northern Light,Jul,1320.1,18.0
+100,2019,Northern Light,Oct,0,14.7
+101,2019,Northern Light,Jan,1185.9,20.3
+102,2019,Northern Light,Apr,839.4,11.1
+103,2019,Silver Dawn,Oct,394.8,10.2
+104,2019,Silver Dawn,Jan,539.1,18.2
+105,2019,Silver Dawn,Apr,807.9,12.4
+106,2019,Silver Dawn,Jul,650.7,11.5
+107,2019,Orcadia,Jan,1527.2,17.3
+108,2020,Morning Star,Jan,443.1,21.7
+109,2020,Morning Star,Apr,0,16.1
+110,2020,Morning Star,Jul,557.7,13.7
+111,2020,Morning Star,Oct,233.6,10.5
+112,2020,Morning Star,Jan,341.7,20.9
+113,2020,Morning Star,Apr,407.0,16.0
+114,2020,Morning Star,Jul,507.4,13.9
+115,2020,Kittiwake,Apr,610.2,14.7
+116,2020,Kittiwake,Jul,944.3,19.5
+117,2020,Kittiwake,Oct,1060.9,19.5
+118,2020,Kittiwake,Jan,1063.6,17.5
+119,2020,Kittiwake,Apr,724.4,13.3
+120,2020,Kittiwake,Jul,951.5,22.0
+121,2020,Northern Light,Jul,1046.9,16.2
+122,2020,Northern Light,Oct,1780.1,14.5
+123,2020,Northern Light,Jan,690.8,17.4
+124,2020,Northern Light,Apr,1321.3,20.2
+125,2020,Silver Dawn,Oct,1124.6,21.5
+126,2020,Silver Dawn,Jan,579.3,18.9
+127,2020,Silver Dawn,Apr,598.5,12.3
+128,2020,Silver Dawn,Jul,1338.9,17.2
+129,2020,Orcadia,Jan,1389.5,16.9
+130,2021,Morning Star,Jan,279.8,12.6
+131,2021,Morning Star,Apr,395.5,18.3
+132,2021,Morning Star,Jul,741.0,14.1
+133,2021,Morning Star,Oct,655.9,21.5
+134,2021,Morning Star,Jan,225.2,13.4
+135,2021,Morning Star,Apr,1069.2,18.9
+136,2021,Kittiwake,Apr,1450.3,19.0
+137,2021,Kittiwake,Jul,596.6,18.8
+138,2021,Kittiwake,Oct,407.9,15.5
+139,2021,Kittiwake,Jan,337.9,12.3
+140,2021,Kittiwake,Apr,851.6,19.3
+141,2021,Kittiwake,Jul,563.5,12.9
+142,2021,Northern Light,Jul,1007.4,15.8
+143,2021,Northern Light,Oct,1322.7,19.5
+144,2021,Northern Light,Jan,1429.9,21.9
+145,2021,Northern Light,Apr,0,11.6
+146,2021,Northern Light,Jul,749.2,12.9
+147,2021,Silver Dawn,Oct,894.2,18.6
+148,2021,Silver Dawn,Jan,619.5,19.2
+149,2021,Silver Dawn,Apr,525.6,11.0
+150,2021,Silver Dawn,Jul,749.2,22.0
+151,2021,Orcadia,Jan,534.8,20.3
+152,2021,Orcadia,Apr,0,18.2
+153,2022,Morning Star,Jan,408.2,20.9
+154,2022,Morning Star,Apr,761.9,21.3
+155,2022,Morning Star,Jul,770.7,19.7
+156,2022,Morning Star,Oct,430.9,19.6
+157,2022,Morning Star,Jan,479.5,16.8
+158,2022,Morning Star,Apr,785.0,21.2
+159,2022,Kittiwake,Apr,648.5,20.7
+160,2022,Kittiwake,Jul,693.8,20.1
+161,2022,Kittiwake,Oct,409.7,14.1
+162,2022,Kittiwake,Jan,558.5,13.8
+163,2022,Kittiwake,Apr,394.0,10.7
+164,2022,Kittiwake,Jul,809.4,15.3
+165,2022,Northern Light,Jul,1221.5,11.1
+166,2022,Northern Light,Oct,1195.6,16.2
+167,2022,Northern Light,Jan,595.6,13.6
+168,2022,Northern Light,Apr,714.8,12.1
+169,2022,Northern Light,Jul,2501.9,22.0
+170,2022,Silver Dawn,Oct,552.2,12.7
+171,2022,Silver Dawn,Jan,358.1,10.8
+172,2022,Silver Dawn,Apr,736.4,18.6
+173,2022,Silver Dawn,Jul,509.0,17.3
+174,2022,Orcadia,Jan,802.4,16.1
+175,2022,Orcadia,Apr,1848.6,15.3
+176,2023,Morning Star,Jan,352.0,21.0
+177,2023,Morning Star,Apr,231.9,10.8
+178,2023,Morning Star,Jul,652.5,12.4
+179,2023,Morning Star,Oct,478.5,19.7
+180,2023,Morning Star,Jan,224.2,10.7
+181,2023,Kittiwake,Apr,467.7,13.3
+182,2023,Kittiwake,Jul,961.6,21.1
+183,2023,Kittiwake,Oct,374.6,13.0
+184,2023,Kittiwake,Jan,606.7,20.0
+185,2023,Kittiwake,Apr,515.5,19.1
+186,2023,Kittiwake,Jul,753.2,18.1
+187,2023,Northern Light,Jul,2907.6,20.2
+188,2023,Northern Light,Oct,489.6,17.1
+189,2023,Northern Light,Jan,1092.4,16.2
+190,2023,Northern Light,Apr,1356.1,15.1
+191,2023,Northern Light,Jul,515.5,10.8
+192,2023,Northern Light,Oct,882.0,21.4
+193,2023,Silver Dawn,Oct,328.8,13.0
+194,2023,Silver Dawn,Jan,274.6,16.9
+195,2023,Silver Dawn,Apr,891.5,13.6
+196,2023,Silver Dawn,Jul,1050.0,15.2
+197,2023,Orcadia,Jan,575.3,13.0
+198,2023,Orcadia,Apr,1002.1,20.1
+199,2024,Morning Star,Jan,278.1,12.2
+200,2024,Morning Star,Apr,349.2,17.1
+201,2024,Morning Star,Jul,314.4,12.5
+202,2024,Morning Star,Oct,153.2,10.0
+203,2024,Morning Star,Jan,165.0,12.3
+204,2024,Kittiwake,Apr,760.0,20.1
+205,2024,Kittiwake,Jul,722.5,20.9
+206,2024,Kittiwake,Oct,395.6,10.6
+207,2024,Kittiwake,Jan,411.0,17.6
+208,2024,Kittiwake,Apr,397.4,13.9
+209,2024,Kittiwake,Jul,652.3,21.7
+210,2024,Northern Light,Jul,984.4,11.3
+211,2024,Northern Light,Oct,432.3,11.1
+212,2024,Northern Light,Jan,1272.1,19.3
+213,2024,Northern Light,Apr,1093.0,18.1
+214,2024,Northern Light,Jul,903.2,18.4
+215,2024,Northern Light,Oct,943.3,17.4
+216,2024,Silver Dawn,Oct,514.9,15.4
+217,2024,Silver Dawn,Jan,516.9,10.7
+218,2024,Silver Dawn,Apr,949.6,16.4
+219,2024,Silver Dawn,Jul,902.8,15.0
+220,2024,Orcadia,Jan,797.6,12.0
+221,2024,Orcadia,Apr,837.9,12.5
+222,2024,Orcadia,Jul,1252.9,21.2

@@ -159,8 +159,8 @@ int sr_command(Args& args, Streams& io) {
         .column("rho")
         .column("AIC");
     for (const auto& f : fits) {
-        t.row({to_string(f.relation.model), text::format(f.relation.a, 6),
-               text::format(f.relation.b, 8), text::fixed(f.sigma, 3), text::fixed(f.rho, 3),
+        t.row({to_string(f.relation.model), text::significant(f.relation.a, 4),
+               text::significant(f.relation.b, 4), text::fixed(f.sigma, 3), text::fixed(f.rho, 3),
                text::fixed(f.aic(), 2)});
     }
     t.print(out);
@@ -168,6 +168,13 @@ int sr_command(Args& args, Streams& io) {
         fits.begin(), fits.end(), [](const auto& x, const auto& y) { return x.aic() < y.aic(); });
     if (fits.size() > 1) {
         out << "\n  lowest AIC: " << to_string(best.relation.model) << '\n';
+    }
+    for (const auto& f : fits) {
+        if (f.flat) {
+            out << "  Beverton-Holt has run to its ceiling of "
+                << text::format(f.relation.a / f.relation.b, 0)
+                << ": these years show no relation of recruitment to spawning stock\n";
+        }
     }
     if (best.relation.model == Recruitment::hockey_stick) {
         out << "  break point " << text::format(best.relation.b, 1) << ", a candidate for Blim\n";

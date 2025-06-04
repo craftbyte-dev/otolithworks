@@ -45,4 +45,8 @@ std::string format(double value, int places);
 /// A number to exactly `places` decimals, as a table column wants it.
 std::string fixed(double value, int places);
 
+/// A number to `digits` significant figures, switching to an exponent for the very large and
+/// very small, as parameters whose size depends on the data's units want it.
+std::string significant(double value, int digits);
+
 }  // namespace ow::text

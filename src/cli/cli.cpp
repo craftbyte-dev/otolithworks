@@ -133,7 +133,7 @@ constexpr std::array<Command, 21> commands{{
     {"maturity", "fit a maturity ogive", "otolithworks maturity [--age] [--level P] SHEET",
      "Fits a logistic maturity ogive by binomial regression to fish recorded one a row as\n"
      "mature or not (1 or 0, yes or no, M or I), or to rows of mature fish out of a total at\n"
-     "each length when the sheet has a fish or total column, and prints L50 with its\n"
+     "each length when the sheet has a total column, and prints L50 with its\n"
      "confidence limits, L25, L75 and L95.\n\n"
      "  --age       fit against age instead of length\n"
      "  --level P   the confidence level of the limits on L50; 0.95\n",

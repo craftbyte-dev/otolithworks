@@ -120,7 +120,7 @@ TEST_CASE("maturity fits an ogive to fish or to groups", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("from 14 fish at 8 lengths"));
     CHECK_THAT(r.out, ContainsSubstring("L50"));
     auto grouped =
-        run({"maturity", "--age", "-"}, "age,mature,fish\n1,1,10\n2,3,10\n3,7,10\n4,9,10\n");
+        run({"maturity", "--age", "-"}, "age,mature,total\n1,1,10\n2,3,10\n3,7,10\n4,9,10\n");
     CHECK(grouped.status == 0);
     CHECK_THAT(grouped.out, ContainsSubstring("A50 2.50"));
     CHECK_THAT(grouped.out, ContainsSubstring("from 40 fish at 4 ages"));
