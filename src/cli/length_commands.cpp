@@ -126,6 +126,7 @@ int lengths_command(Args& args, Streams& io) {
     auto classes = classes_of(args);
     auto number_col = args.option("number");
     auto mls = args.number("mls");
+    bool csv = args.flag("csv");
     auto window = args.number("smooth").value_or(3);
     auto files = args.finish(1, 1);
     if (window != std::floor(window) || window < 1 || static_cast<int>(window) % 2 == 0) {
@@ -137,7 +138,6 @@ int lengths_command(Args& args, Streams& io) {
     sample_lengths(sheet, number_col, lengths, numbers);
     auto f = LengthFrequency::tally(lengths, classes, numbers);
     auto& out = io.out;
-    out << "Length frequency of " << text::format(f.total(), 1) << " fish\n\n";
     Table t;
     t.column("length", Table::Align::left).column("fish").column("percent").column("cumulative");
     double running = 0;
@@ -147,6 +147,11 @@ int lengths_command(Args& args, Streams& io) {
                text::fixed(100 * f.at(i) / f.total(), 1),
                text::fixed(100 * running / f.total(), 1)});
     }
+    if (csv) {
+        t.print_csv(out);
+        return 0;
+    }
+    out << "Length frequency of " << text::format(f.total(), 1) << " fish\n\n";
     t.print(out);
     out << "\n  mean " << text::fixed(f.mean(), 2);
     if (f.total() > 1) {

@@ -16,6 +16,7 @@ namespace ow::cli {
 int cpue_command(Args& args, Streams& io) {
     auto factor_list = args.option("factors");
     bool delta = args.flag("delta");
+    bool csv = args.flag("csv");
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
     auto yc = sheet.need({"year"}, "year");
@@ -46,18 +47,6 @@ int cpue_command(Args& args, Streams& io) {
     }
     auto idx = standardise(records, factors, delta);
     auto& out = io.out;
-    out << "Catch rate standardised over " << idx.records << " records with a catch";
-    if (!factors.empty()) {
-        out << ", by year and " << *factor_list;
-    }
-    out << '\n';
-    out << "  residual sd " << text::fixed(idx.sigma, 3) << ", r squared "
-        << text::fixed(idx.r_squared, 3);
-    if (idx.zeros > 0) {
-        out << ", " << idx.zeros << " records caught nothing"
-            << (delta ? " and are modelled by the delta model" : " and are left out");
-    }
-    out << "\n\n";
     Table t;
     t.column("year", Table::Align::left).column("nominal").column("standardised").column("cv");
     if (delta) {
@@ -74,6 +63,22 @@ int cpue_command(Args& args, Streams& io) {
         row.push_back(text::fixed(idx.positive_share[i], 3));
         t.row(row);
     }
+    if (csv) {
+        t.print_csv(out);
+        return 0;
+    }
+    out << "Catch rate standardised over " << idx.records << " records with a catch";
+    if (!factors.empty()) {
+        out << ", by year and " << *factor_list;
+    }
+    out << '\n';
+    out << "  residual sd " << text::fixed(idx.sigma, 3) << ", r squared "
+        << text::fixed(idx.r_squared, 3);
+    if (idx.zeros > 0) {
+        out << ", " << idx.zeros << " records caught nothing"
+            << (delta ? " and are modelled by the delta model" : " and are left out");
+    }
+    out << "\n\n";
     t.print(out);
     if (!idx.effects.empty()) {
         out << "\neffects on log catch rate, against the first level of each factor\n";

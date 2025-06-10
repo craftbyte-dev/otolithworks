@@ -43,6 +43,7 @@ int ypr_command(Args& args, Streams& io) {
     double top = args.number("fmax").value_or(2);
     double step = args.number("step").value_or(0.1);
     bool show = args.flag("schedule");
+    bool csv = args.flag("csv");
     bool json = args.flag("json");
     auto files = args.finish(1, 1);
     if (!(top > 0) || !(step > 0)) {
@@ -91,6 +92,16 @@ int ypr_command(Args& args, Streams& io) {
         j.end_object().end_object().finish();
         return 0;
     }
+    Table t;
+    t.column("F").column("yield/R").column("catch/R").column("SSB/R").column("SPR");
+    for (const auto& r : curve) {
+        t.row({text::fixed(r.f, 2), text::fixed(r.yield, 2), text::fixed(r.catch_numbers, 4),
+               text::fixed(r.ssb, 1), text::fixed(r.spr, 3)});
+    }
+    if (csv) {
+        t.print_csv(out);
+        return 0;
+    }
     warn_unused(st, out);
     out << "Per recruit analysis of " << st.name << "\n";
     if (show) {
@@ -98,12 +109,6 @@ int ypr_command(Args& args, Streams& io) {
         print_schedule(s, out);
     }
     out << '\n';
-    Table t;
-    t.column("F").column("yield/R").column("catch/R").column("SSB/R").column("SPR");
-    for (const auto& r : curve) {
-        t.row({text::fixed(r.f, 2), text::fixed(r.yield, 2), text::fixed(r.catch_numbers, 4),
-               text::fixed(r.ssb, 1), text::fixed(r.spr, 3)});
-    }
     t.print(out);
     out << "\nreference points\n";
     Table ref;

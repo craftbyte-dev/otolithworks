@@ -112,6 +112,7 @@ int vpa_command(Args& args, Streams& io) {
     bool pope = args.flag("pope");
     bool matrices = args.flag("matrices");
     bool json = args.flag("json");
+    bool csv = args.flag("csv");
     auto files = args.finish(1, 1);
     auto st = read_stock(*stock_path);
     auto catches = AgeMatrix::read(files[0]);
@@ -172,14 +173,6 @@ int vpa_command(Args& args, Streams& io) {
         j.end_object().finish();
         return 0;
     }
-    out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
-        << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
-    if (tuned) {
-        out << "  tuned to " << indices.size() << (indices.size() == 1 ? " index" : " indices")
-            << " in " << tuned->iterations << " iterations"
-            << (tuned->converged ? "" : ", without converging") << '\n';
-    }
-    out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
     Table t;
     t.column("year", Table::Align::left)
         .column("recruits age " + std::to_string(catches.first_age()))
@@ -192,6 +185,18 @@ int vpa_command(Args& args, Streams& io) {
                text::fixed(st.tonnes(ssb[i]), 0), text::fixed(fbar[i], 3),
                text::fixed(landed[i], 0), text::fixed(st.tonnes(landed_weight[i]), 0)});
     }
+    if (csv) {
+        t.print_csv(out);
+        return 0;
+    }
+    out << "Virtual population analysis of " << st.name << ", " << catches.first_year() << " to "
+        << catches.last_year() << (pope ? " by Pope's approximation" : "") << "\n";
+    if (tuned) {
+        out << "  tuned to " << indices.size() << (indices.size() == 1 ? " index" : " indices")
+            << " in " << tuned->iterations << " iterations"
+            << (tuned->converged ? "" : ", without converging") << '\n';
+    }
+    out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
     t.print(out);
     if (tuned) {
         out << "\ncatchability by index and age (log q)\n";

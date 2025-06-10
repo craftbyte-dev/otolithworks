@@ -79,3 +79,21 @@ TEST_CASE("the otolith, fishery and survey examples run", "[examples]") {
     CHECK(run({"depletion", "--removal", example("surveys/removal.csv")}).status == 0);
     CHECK(run({"depletion", example("surveys/depletion.csv")}).status == 0);
 }
+
+TEST_CASE("tables come out as comma separated values", "[examples]") {
+    auto vpa =
+        run({"vpa", "--csv", "--stock", whiting, "--index",
+             example("north-shoal-whiting/survey.csv"), example("north-shoal-whiting/catch.csv")});
+    CHECK(vpa.status == 0);
+    CHECK(vpa.out.rfind("year,recruits age 1,SSB t,F2-4,catch,catch t\n2009,", 0) == 0);
+    CHECK(vpa.out.find("Virtual population") == std::string::npos);
+    auto ypr = run({"ypr", "--csv", whiting});
+    CHECK(ypr.out.rfind("F,yield/R,catch/R,SSB/R,SPR\n0.00,0.00,", 0) == 0);
+    auto cpue = run({"cpue", "--csv", "--factors", "vessel", example("fisheries/logbook.csv")});
+    CHECK(cpue.out.rfind("year,nominal,standardised,cv,positive\n2015,", 0) == 0);
+    auto lengths = run({"lengths", "--csv", example("north-shoal-whiting/market-lengths.csv")});
+    CHECK(lengths.out.rfind("length,fish,percent,cumulative\n", 0) == 0);
+    CHECK(lengths.out.find("100.0\n") != std::string::npos);
+    auto back = run({"lengths", "--csv", "-"}, "length,number\n20,3\n21,5\n");
+    CHECK(back.out == "length,fish,percent,cumulative\n20,3,37.5,37.5\n21,5,62.5,100.0\n");
+}

@@ -56,7 +56,8 @@ constexpr std::array<Command, 21> commands{{
      "the fleet's make up that the raw catch rate hides shows as a gap between the two.\n\n"
      "  --factors COL,COL   the columns to standardise for\n"
      "  --delta             multiply in the chance of a catch in each year, so the records\n"
-     "                      that caught nothing count (the delta-lognormal index)\n",
+     "                      that caught nothing count (the delta-lognormal index)\n"
+     "  --csv               write the index by year as comma separated values\n",
      cpue_command},
     {"depletion", "estimate a population fished down",
      "otolithworks depletion [--removal] [--level P] SHEET",
@@ -106,7 +107,8 @@ constexpr std::array<Command, 21> commands{{
      "  --start S      where the classes start; 0\n"
      "  --number COL   a column of numbers at length, when each row is not one fish\n"
      "  --mls L        a minimum landing size to report the share above\n"
-     "  --smooth N     the classes of the running mean the modes are found on; 3\n",
+     "  --smooth N     the classes of the running mean the modes are found on; 3\n"
+     "  --csv          write the frequency as comma separated values\n",
      lengths_command},
     {"lw", "fit a length weight relationship",
      "otolithworks lw [--length COL] [--weight COL] [--outliers SD] [--level P] SHEET",
@@ -246,7 +248,8 @@ constexpr std::array<Command, 21> commands{{
      "  --pope               use Pope's approximation\n"
      "  --matrices           also print the numbers and F at age\n"
      "  --retro N            run a retrospective of N peels and print Mohn's rho\n"
-     "  --json               write the series by year and the tuning as JSON\n",
+     "  --json               write the series by year and the tuning as JSON\n"
+     "  --csv                write the table by year as comma separated values\n",
      vpa_command},
     {"ypr", "work out yield and spawning stock per recruit",
      "otolithworks ypr [--fmax F] [--step S] [--schedule] STOCK",
@@ -256,7 +259,8 @@ constexpr std::array<Command, 21> commands{{
      "  --fmax F      the highest F of the table; 2\n"
      "  --step S      the step between rows; 0.1\n"
      "  --schedule    also print the weights, maturity, selectivity and M at age\n"
-     "  --json        write the curve and the reference points as JSON\n",
+     "  --json        write the curve and the reference points as JSON\n"
+     "  --csv         write the per recruit table as comma separated values\n",
      ypr_command},
 }};
 
