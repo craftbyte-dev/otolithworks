@@ -45,6 +45,7 @@ add_library(otolithworks_core
   src/projection.cpp
   src/random.cpp
   src/recruitment.cpp
+  src/reference_points.cpp
   src/regression.cpp
   src/retrospective.cpp
   src/sheet.cpp
