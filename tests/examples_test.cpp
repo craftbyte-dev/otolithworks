@@ -97,3 +97,26 @@ TEST_CASE("tables come out as comma separated values", "[examples]") {
     auto back = run({"lengths", "--csv", "-"}, "length,number\n20,3\n21,5\n");
     CHECK(back.out == "length,fish,percent,cumulative\n20,3,37.5,37.5\n21,5,62.5,100.0\n");
 }
+
+TEST_CASE("status judges the whiting against its reference points", "[examples]") {
+    auto r = run({"status", "--stock", whiting, "--index",
+                  example("north-shoal-whiting/survey.csv") + "@0.6",
+                  example("north-shoal-whiting/catch.csv")});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("Status of North Shoal whiting in 2024"));
+    CHECK_THAT(r.out, ContainsSubstring("the hockey stick break point"));
+    CHECK_THAT(r.out, ContainsSubstring("MSY Btrigger t"));
+    CHECK_THAT(r.out, ContainsSubstring("the stock is "));
+    CHECK_THAT(r.out, ContainsSubstring("the advice rule would set F at"));
+    auto loss =
+        run({"status", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+             "--blim-from", "bloss", example("north-shoal-whiting/catch.csv")});
+    CHECK_THAT(loss.out, ContainsSubstring("Bloss"));
+    auto given =
+        run({"status", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+             "--blim", "60000", example("north-shoal-whiting/catch.csv")});
+    CHECK_THAT(given.out, ContainsSubstring("Blim t           60000  given"));
+    CHECK(run({"status", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+               "--blim-from", "guess", example("north-shoal-whiting/catch.csv")})
+              .status == 2);
+}

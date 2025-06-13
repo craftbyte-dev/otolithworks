@@ -22,6 +22,7 @@ otolithworks ypr examples/north-shoal-whiting/whiting.ini
 otolithworks sr examples/north-shoal-whiting/recruitment.csv
 otolithworks msy examples/north-shoal-whiting/whiting.ini
 otolithworks vpa --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 --retro 5 examples/north-shoal-whiting/catch.csv
+otolithworks status --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 examples/north-shoal-whiting/catch.csv
 otolithworks production examples/fisheries/production.csv
 otolithworks cpue --factors vessel,month --delta examples/fisheries/logbook.csv
 otolithworks survey --strata examples/surveys/strata.csv --allocate 40 examples/surveys/tows.csv
@@ -61,7 +62,8 @@ command line that cannot be run.
   recruitment; MSY, Bmsy, B0 and Fcrash.
 * **Assessment**: virtual population analysis tuned to survey and fleet
   indices, with Pope's approximation, a plus group and retrospective peels
-  with Mohn's rho; Schaefer, Fox and Pella-Tomlinson production models fitted
+  with Mohn's rho; Blim, Bpa, Flim, Fpa and Fmsy with the stock's status
+  against them; Schaefer, Fox and Pella-Tomlinson production models fitted
   to an index.
 * **Indices**: catch rates standardised by year and fleet factors, with the
   delta-lognormal option; stratified random surveys with swept area totals

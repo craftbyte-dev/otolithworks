@@ -11,6 +11,8 @@
 #include "otolithworks/error.hpp"
 #include "otolithworks/json.hpp"
 #include "otolithworks/production_fit.hpp"
+#include "otolithworks/recruitment.hpp"
+#include "otolithworks/reference_points.hpp"
 #include "otolithworks/retrospective.hpp"
 #include "otolithworks/stock.hpp"
 #include "otolithworks/table.hpp"
@@ -93,61 +95,109 @@ void print_matrix(const AgeMatrix& m, int places, std::ostream& out) {
     t.print(out);
 }
 
+/// What the vpa and status commands read from the command line before the catch file.
+struct VpaInputs {
+    std::string stock;
+    std::vector<AbundanceIndex> indices;
+    std::optional<std::string> m;
+    std::optional<std::string> weights;
+    std::optional<std::string> maturity;
+    std::optional<double> terminal;
+    bool pope = false;
+};
+
+VpaInputs take_vpa_inputs(Args& args) {
+    VpaInputs in;
+    auto stock = args.option("stock");
+    if (!stock) {
+        throw UsageError("give the stock file with --stock");
+    }
+    in.stock = *stock;
+    while (auto spec = args.option("index")) {
+        in.indices.push_back(index_from(*spec));
+    }
+    in.m = args.option("m");
+    in.weights = args.option("weights");
+    in.maturity = args.option("maturity");
+    in.terminal = args.number("terminal-f");
+    in.pope = args.flag("pope");
+    if (in.terminal && !(*in.terminal > 0)) {
+        throw UsageError("--terminal-f must be positive");
+    }
+    if (in.indices.empty() && !in.terminal) {
+        throw UsageError("give --terminal-f, or one or more --index files to tune to");
+    }
+    return in;
+}
+
+/// An analysis run and the series the commands print from it.
+struct VpaRun {
+    Stock stock;
+    AgeMatrix catches;
+    AgeMatrix m;
+    AgeMatrix weights;
+    AgeMatrix maturity;
+    std::vector<AbundanceIndex> indices;
+    TuningOptions options;
+    Vpa vpa;
+    std::optional<TunedVpa> tuned;
+    std::vector<double> ssb;
+    std::vector<double> fbar;
+};
+
+VpaRun run_vpa(const VpaInputs& in, const std::string& catch_path, std::ostream& out) {
+    VpaRun r;
+    r.stock = read_stock(in.stock);
+    r.catches = AgeMatrix::read(catch_path);
+    check_ages(r.stock, r.catches);
+    warn_unused(r.stock, out);
+    const auto& s = r.stock.schedule;
+    r.m = matrix_or(in.m, r.catches, s.m);
+    r.weights = matrix_or(in.weights, r.catches, s.stock_weight);
+    r.maturity = matrix_or(in.maturity, r.catches, s.maturity);
+    r.indices = in.indices;
+    r.options.vpa.pope = in.pope;
+    if (in.terminal) {
+        for (double sel : s.selectivity) {
+            r.options.vpa.terminal_f.push_back(std::max(*in.terminal * sel, 1e-4));
+        }
+    }
+    if (r.indices.empty()) {
+        r.vpa = vpa(r.catches, r.m, r.options.vpa);
+    } else {
+        r.tuned = tune(r.catches, r.m, r.indices, r.options);
+        r.vpa = r.tuned->vpa;
+    }
+    r.ssb = r.vpa.ssb(r.weights, r.maturity, r.m, s.f_before_spawning, s.m_before_spawning);
+    r.fbar = r.vpa.fbar(r.stock.fbar_from, r.stock.fbar_to);
+    return r;
+}
+
 }  // namespace
 
 int vpa_command(Args& args, Streams& io) {
-    auto stock_path = args.option("stock");
-    if (!stock_path) {
-        throw UsageError("give the stock file with --stock");
-    }
-    std::vector<AbundanceIndex> indices;
-    while (auto spec = args.option("index")) {
-        indices.push_back(index_from(*spec));
-    }
-    auto m_path = args.option("m");
-    auto weights_path = args.option("weights");
-    auto maturity_path = args.option("maturity");
-    auto terminal = args.number("terminal-f");
+    auto inputs = take_vpa_inputs(args);
     int peels = static_cast<int>(args.number("retro").value_or(0));
-    bool pope = args.flag("pope");
     bool matrices = args.flag("matrices");
     bool json = args.flag("json");
     bool csv = args.flag("csv");
     auto files = args.finish(1, 1);
-    auto st = read_stock(*stock_path);
-    auto catches = AgeMatrix::read(files[0]);
-    check_ages(st, catches);
     auto& out = io.out;
-    warn_unused(st, out);
-    auto m = matrix_or(m_path, catches, st.schedule.m);
-    auto weights = matrix_or(weights_path, catches, st.schedule.stock_weight);
-    auto maturity = matrix_or(maturity_path, catches, st.schedule.maturity);
-
-    TuningOptions o;
-    o.vpa.pope = pope;
-    if (terminal) {
-        if (!(*terminal > 0)) {
-            throw UsageError("--terminal-f must be positive");
-        }
-        for (double s : st.schedule.selectivity) {
-            o.vpa.terminal_f.push_back(std::max(*terminal * s, 1e-4));
-        }
-    }
-    Vpa v;
-    std::optional<TunedVpa> tuned;
-    if (indices.empty()) {
-        if (!terminal) {
-            throw UsageError("give --terminal-f, or one or more --index files to tune to");
-        }
-        v = vpa(catches, m, o.vpa);
-    } else {
-        tuned = tune(catches, m, indices, o);
-        v = tuned->vpa;
-    }
+    auto run = run_vpa(inputs, files[0], out);
+    const auto& st = run.stock;
+    const auto& catches = run.catches;
+    const auto& m = run.m;
+    const auto& weights = run.weights;
+    const auto& maturity = run.maturity;
+    const auto& indices = run.indices;
+    const auto& tuned = run.tuned;
+    const auto& v = run.vpa;
+    const auto& o = run.options;
+    bool pope = inputs.pope;
     double fb = st.schedule.f_before_spawning;
     double mb = st.schedule.m_before_spawning;
-    auto ssb = v.ssb(weights, maturity, m, fb, mb);
-    auto fbar = v.fbar(st.fbar_from, st.fbar_to);
+    const auto& ssb = run.ssb;
+    const auto& fbar = run.fbar;
     auto rec = v.recruits();
     auto landed = catches.totals();
     auto landed_weight = catches.totals(by_age(catches, st.schedule.catch_weight));
@@ -318,6 +368,84 @@ int production_command(Args& args, Streams& io) {
     out << "\n  next year's biomass " << text::fixed(fit.biomass.back(), 0)
         << ", replacement yield " << text::fixed(fit.model.replacement_yield(fit.biomass.back()), 0)
         << '\n';
+    return 0;
+}
+
+int status_command(Args& args, Streams& io) {
+    auto inputs = take_vpa_inputs(args);
+    auto blim_tonnes = args.number("blim");
+    auto basis_name = args.option("blim-from").value_or("hockey-stick");
+    double sigma_b = args.number("sigma-b").value_or(0.2);
+    double sigma_f = args.number("sigma-f").value_or(0.2);
+    auto files = args.finish(1, 1);
+    auto& out = io.out;
+    auto run = run_vpa(inputs, files[0], out);
+    const auto& st = run.stock;
+    double per_tonne = 1 / st.tonnes(1);
+
+    // Pairs of spawning stock and the recruits it gave first-age years later.
+    int lag = std::max(1, run.catches.first_age());
+    auto rec = run.vpa.recruits();
+    std::vector<double> ssb_pairs;
+    std::vector<double> rec_pairs;
+    for (std::size_t y = 0; y + static_cast<std::size_t>(lag) < rec.size(); ++y) {
+        ssb_pairs.push_back(run.ssb[y]);
+        rec_pairs.push_back(rec[y + static_cast<std::size_t>(lag)]);
+    }
+    double b_lim = 0;
+    std::string basis;
+    if (blim_tonnes) {
+        b_lim = *blim_tonnes * per_tonne;
+        basis = "given";
+    } else if (text::iequals(basis_name, "bloss")) {
+        b_lim = blim(ssb_pairs, rec_pairs, BlimBasis::bloss);
+        basis = "Bloss, the lowest SSB observed";
+    } else if (text::iequals(basis_name, "hockey-stick") || text::iequals(basis_name, "hockey")) {
+        b_lim = blim(ssb_pairs, rec_pairs, BlimBasis::hockey_stick);
+        basis = "the hockey stick break point";
+    } else {
+        throw UsageError("--blim-from takes hockey-stick or bloss");
+    }
+    StockRecruit sr;
+    std::string sr_basis;
+    if (st.recruitment) {
+        sr = *st.recruitment;
+        sr_basis = "the stock file's";
+    } else {
+        auto bh = fit_recruitment(ssb_pairs, rec_pairs, Recruitment::beverton_holt);
+        auto hs = fit_recruitment(ssb_pairs, rec_pairs, Recruitment::hockey_stick);
+        sr = bh.flat || hs.aic() < bh.aic() ? hs.relation : bh.relation;
+        sr_basis = "fitted " + to_string(sr.model);
+    }
+    auto rp = reference_points(st.schedule, sr, b_lim, basis, sigma_b, sigma_f);
+    double ssb = run.ssb.back();
+    double f = run.fbar.back();
+    auto now = status(rp, ssb, f);
+    int year = run.catches.last_year();
+    out << "Status of " << st.name << " in " << year << ", from the VPA and " << sr_basis
+        << " recruitment\n\n";
+    Table t;
+    t.column("reference point", Table::Align::left)
+        .column("value")
+        .column("basis", Table::Align::left);
+    t.row({"Blim t", text::fixed(st.tonnes(rp.blim), 0), basis});
+    t.row({"Bpa t", text::fixed(st.tonnes(rp.bpa), 0),
+           "Blim exp(1.645 x " + text::format(sigma_b, 2) + ")"});
+    t.row({"MSY Btrigger t", text::fixed(st.tonnes(rp.msy_btrigger), 0), "Bpa"});
+    t.row({"Flim", text::fixed(rp.flim, 3), "equilibrium SSB at Blim"});
+    t.row({"Fpa", text::fixed(rp.fpa, 3), "Flim / exp(1.645 x " + text::format(sigma_f, 2) + ")"});
+    t.row(
+        {"Fmsy", text::fixed(rp.fmsy, 3), rp.fmsy_capped ? "capped at Fpa" : "equilibrium yield"});
+    t.print(out);
+    out << "\n  SSB " << text::fixed(st.tonnes(ssb), 0) << " t, "
+        << text::fixed(now.ssb_over_bpa, 2) << " of Bpa" << (now.below_blim ? ", below Blim" : "")
+        << '\n';
+    out << "  F" << st.fbar_from << "-" << st.fbar_to << " " << text::fixed(f, 3) << ", "
+        << text::fixed(now.f_over_fmsy, 2) << " of Fmsy" << (now.above_fpa ? ", above Fpa" : "")
+        << '\n';
+    out << "  the stock is " << now.kobe << '\n';
+    double advice = rp.fmsy * std::min(1.0, ssb / rp.msy_btrigger);
+    out << "  the advice rule would set F at " << text::fixed(advice, 3) << '\n';
     return 0;
 }
 

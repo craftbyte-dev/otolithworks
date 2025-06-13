@@ -35,6 +35,7 @@ int production_command(Args& args, Streams& io);
 int project_command(Args& args, Streams& io);
 int simulate_command(Args& args, Streams& io);
 int sr_command(Args& args, Streams& io);
+int status_command(Args& args, Streams& io);
 int survey_command(Args& args, Streams& io);
 int vpa_command(Args& args, Streams& io);
 int ypr_command(Args& args, Streams& io);

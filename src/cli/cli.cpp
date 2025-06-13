@@ -13,7 +13,7 @@ namespace ow::cli {
 
 namespace {
 
-constexpr std::array<Command, 21> commands{{
+constexpr std::array<Command, 22> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -219,6 +219,18 @@ constexpr std::array<Command, 21> commands{{
      "residuals of the best with their spread and lag one autocorrelation.\n\n"
      "  --model NAME   beverton-holt, ricker or hockey-stick; all by default\n",
      sr_command},
+    {"status", "judge the stock against its reference points",
+     "otolithworks status --stock STOCK (--index FILE[@T] ... | --terminal-f F) [--blim T | "
+     "--blim-from NAME] [--sigma-b S] [--sigma-f S] CATCH",
+     "Runs the VPA as vpa does, takes Blim from the hockey stick break point of its stock and\n"
+     "recruitment pairs (or the lowest SSB, or a value given), works out Bpa, Flim, Fpa and\n"
+     "Fmsy with the stock file's recruitment or one fitted to the pairs, and says where the\n"
+     "final year's SSB and F stand against them and what the advice rule would set F at.\n\n"
+     "  --blim T          Blim in tonnes of SSB\n"
+     "  --blim-from NAME  hockey-stick (the default) or bloss\n"
+     "  --sigma-b S       the uncertainty of SSB behind Bpa; 0.2\n"
+     "  --sigma-f S       the uncertainty of F behind Fpa; 0.2\n",
+     status_command},
     {"survey", "estimate abundance from a stratified random survey",
      "otolithworks survey --strata FILE [--q Q] [--allocate N] [--level P] TOWS",
      "Works out the stratified mean catch per tow, or density where the sheet has each tow's\n"
