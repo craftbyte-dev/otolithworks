@@ -23,6 +23,7 @@ otolithworks sr examples/north-shoal-whiting/recruitment.csv
 otolithworks msy examples/north-shoal-whiting/whiting.ini
 otolithworks vpa --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 --retro 5 examples/north-shoal-whiting/catch.csv
 otolithworks status --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 examples/north-shoal-whiting/catch.csv
+otolithworks consistency examples/north-shoal-whiting/survey.csv
 otolithworks production examples/fisheries/production.csv
 otolithworks cpue --factors vessel,month --delta examples/fisheries/logbook.csv
 otolithworks survey --strata examples/surveys/strata.csv --allocate 40 examples/surveys/tows.csv
@@ -66,7 +67,8 @@ command line that cannot be run.
   against them; Schaefer, Fox and Pella-Tomlinson production models fitted
   to an index.
 * **Indices**: catch rates standardised by year and fleet factors, with the
-  delta-lognormal option; stratified random surveys with swept area totals
+  delta-lognormal option; the internal consistency of a survey's cohorts;
+  stratified random surveys with swept area totals
   and Neyman allocation.
 * **Closed populations**: Petersen (Chapman and Bailey), Schnabel and
   Schumacher-Eschmeyer estimates; Leslie, DeLury and removal depletion.

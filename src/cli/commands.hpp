@@ -20,6 +20,7 @@ struct Command {
 int alk_command(Args& args, Streams& io);
 int backcalc_command(Args& args, Streams& io);
 int catchcurve_command(Args& args, Streams& io);
+int consistency_command(Args& args, Streams& io);
 int cpue_command(Args& args, Streams& io);
 int depletion_command(Args& args, Streams& io);
 int growth_command(Args& args, Streams& io);

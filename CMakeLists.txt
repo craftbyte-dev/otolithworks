@@ -24,6 +24,7 @@ add_library(otolithworks_core
   src/back_calculation.cpp
   src/baranov.cpp
   src/catch_curve.cpp
+  src/consistency.cpp
   src/cpue.cpp
   src/depletion.cpp
   src/equilibrium.cpp

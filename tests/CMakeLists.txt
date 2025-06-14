@@ -21,6 +21,7 @@ add_executable(otolithworks_tests
   cli_length_test.cpp
   cli_test.cpp
   cli_yield_test.cpp
+  consistency_test.cpp
   cpue_test.cpp
   depletion_test.cpp
   equilibrium_test.cpp

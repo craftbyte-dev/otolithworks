@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "commands.hpp"
+#include "otolithworks/age_matrix.hpp"
+#include "otolithworks/consistency.hpp"
 #include "otolithworks/cpue.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/survey.hpp"
@@ -167,6 +169,32 @@ int survey_command(Args& args, Streams& io) {
                 {st.name, std::to_string(proportional[st.name]), std::to_string(neyman[st.name])});
         }
         a.print(out);
+    }
+    return 0;
+}
+
+int consistency_command(Args& args, Streams& io) {
+    auto files = args.finish(1, 1);
+    auto index = AgeMatrix::from_sheet(load_sheet(files[0], io));
+    auto pairs = internal_consistency(index);
+    auto& out = io.out;
+    out << "Internal consistency of " << files[0] << ", " << index.first_year() << " to "
+        << index.last_year() << "\n\n";
+    Table t;
+    t.column("ages", Table::Align::left).column("cohorts").column("r").column("slope");
+    for (const auto& p : pairs) {
+        t.row({std::to_string(p.age) + " to " + std::to_string(p.age + 1),
+               std::to_string(p.cohorts), text::fixed(p.r, 3), text::fixed(p.slope, 3)});
+    }
+    t.print(out);
+    try {
+        double mean = mean_consistency(pairs);
+        out << "\n  mean r over pairs with five or more cohorts " << text::fixed(mean, 3);
+        out << (mean >= 0.7   ? ": the survey follows its cohorts well\n"
+                : mean >= 0.4 ? ": the survey follows its cohorts loosely\n"
+                              : ": the survey barely follows its cohorts\n");
+    } catch (const EstimateError&) {
+        out << "\n  too few cohorts to judge the survey as a whole\n";
     }
     return 0;
 }

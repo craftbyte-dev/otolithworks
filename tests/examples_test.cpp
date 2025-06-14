@@ -120,3 +120,15 @@ TEST_CASE("status judges the whiting against its reference points", "[examples]"
                "--blim-from", "guess", example("north-shoal-whiting/catch.csv")})
               .status == 2);
 }
+
+TEST_CASE("consistency judges the whiting survey", "[examples]") {
+    auto r = run({"consistency", example("north-shoal-whiting/survey.csv")});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("1 to 2"));
+    CHECK_THAT(r.out, ContainsSubstring("6 to 7"));
+    CHECK_THAT(r.out, ContainsSubstring("mean r over pairs"));
+    CHECK(run({"consistency"}).status == 2);
+    auto short_survey = run({"consistency", "-"}, "year,1,2\n2020,1,2\n2021,2,1\n");
+    CHECK(short_survey.status == 1);
+    CHECK_THAT(short_survey.err, ContainsSubstring("three cohorts"));
+}

@@ -13,7 +13,7 @@ namespace ow::cli {
 
 namespace {
 
-constexpr std::array<Command, 22> commands{{
+constexpr std::array<Command, 23> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -48,6 +48,12 @@ constexpr std::array<Command, 22> commands{{
      "  --m M         natural mortality, to print F = Z - M\n"
      "  --level P     the confidence level of the limits; 0.95\n",
      catchcurve_command},
+    {"consistency", "see how well a survey follows its cohorts", "otolithworks consistency INDEX",
+     "Correlates the log index of each cohort at one age with the same cohort a year older,\n"
+     "for each pair of ages below the plus group, and judges the survey by the mean\n"
+     "correlation. A survey that cannot follow its cohorts should carry less weight in a\n"
+     "tuned assessment.\n",
+     consistency_command},
     {"cpue", "standardise a catch rate index from logbooks",
      "otolithworks cpue [--factors COL,COL...] [--delta] SHEET",
      "Fits log(catch / effort) to year and the factors named, such as vessel, month and area,\n"
