@@ -143,6 +143,32 @@ std::vector<double> AgeMatrix::totals(const AgeMatrix& weights) const {
     return out;
 }
 
+AgeMatrix AgeMatrix::with_plus_group(int age, const AgeMatrix* numbers) const {
+    if (age < first_age_ || age > last_age()) {
+        throw InputError("a plus group at age " + std::to_string(age) + " lies outside ages " +
+                         std::to_string(first_age_) + " to " + std::to_string(last_age()));
+    }
+    if (numbers && !same_shape(*numbers)) {
+        throw InputError("the numbers that weight the plus group do not match the matrix");
+    }
+    AgeMatrix m(first_year_, first_age_, years(), static_cast<std::size_t>(age - first_age_ + 1),
+                true);
+    for (int y = first_year_; y <= last_year(); ++y) {
+        for (int a = first_age_; a < age; ++a) {
+            m.at(y, a) = at(y, a);
+        }
+        double total = 0;
+        double weight = 0;
+        for (int a = age; a <= last_age(); ++a) {
+            double w = numbers ? numbers->at(y, a) : 1;
+            total += at(y, a) * w;
+            weight += w;
+        }
+        m.at(y, age) = numbers ? (weight > 0 ? total / weight : at(y, age)) : total;
+    }
+    return m;
+}
+
 AgeMatrix AgeMatrix::without_last(int n) const {
     if (n < 0 || static_cast<std::size_t>(n) >= years()) {
         throw std::invalid_argument("cannot drop that many years");
@@ -175,6 +201,46 @@ void AgeMatrix::write(std::ostream& out, int decimals) const {
         }
         out << '\n';
     }
+}
+
+}  // namespace ow
+
+namespace ow {
+
+std::vector<SopYear> sum_of_products(const AgeMatrix& catches, const AgeMatrix& weights,
+                                     const std::vector<std::pair<int, double>>& landings,
+                                     double units_per_tonne) {
+    if (!catches.same_shape(weights)) {
+        throw InputError("the catch weights do not cover the catch's years and ages");
+    }
+    std::vector<SopYear> out;
+    for (const auto& [year, tonnes] : landings) {
+        if (year < catches.first_year() || year > catches.last_year()) {
+            throw InputError("landings are given for " + std::to_string(year) +
+                             ", a year the catch at age does not have");
+        }
+        SopYear s;
+        s.year = year;
+        s.reported = tonnes;
+        double products = 0;
+        for (int a = catches.first_age(); a <= catches.last_age(); ++a) {
+            products += catches.at(year, a) * weights.at(year, a);
+        }
+        s.computed = products / units_per_tonne;
+        s.ratio = s.computed > 0 ? s.reported / s.computed : 1;
+        out.push_back(s);
+    }
+    return out;
+}
+
+AgeMatrix sop_corrected(const AgeMatrix& catches, const std::vector<SopYear>& sop) {
+    AgeMatrix m = catches;
+    for (const auto& s : sop) {
+        for (int a = m.first_age(); a <= m.last_age(); ++a) {
+            m.at(s.year, a) *= s.ratio;
+        }
+    }
+    return m;
 }
 
 }  // namespace ow

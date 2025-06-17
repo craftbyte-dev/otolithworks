@@ -264,6 +264,8 @@ constexpr std::array<Command, 23> commands{{
      "  --weights FILE       stock weights by year and age\n"
      "  --maturity FILE      maturity by year and age\n"
      "  --pope               use Pope's approximation\n"
+     "  --landings FILE      reported landings by year in tonnes, for a sum of products check\n"
+     "  --sop-correct        scale each year's catch at age to the landings reported\n"
      "  --matrices           also print the numbers and F at age\n"
      "  --retro N            run a retrospective of N peels and print Mohn's rho\n"
      "  --json               write the series by year and the tuning as JSON\n"

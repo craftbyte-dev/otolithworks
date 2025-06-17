@@ -3,11 +3,13 @@
 #include <sstream>
 #include <stdexcept>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "otolithworks/error.hpp"
 
+using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
 using ow::AgeMatrix;
 using ow::Sheet;
@@ -89,4 +91,39 @@ TEST_CASE("badly formed matrices are refused", "[age-matrix]") {
     CHECK_THROWS_WITH(AgeMatrix::from_sheet(Sheet::parse("year\n2020\n")),
                       ContainsSubstring("at least one age"));
     CHECK_THROWS_WITH(AgeMatrix::read("missing-catch.csv"), ContainsSubstring("cannot open"));
+}
+
+TEST_CASE("a plus group can be set at a younger age", "[age-matrix]") {
+    auto m = AgeMatrix::from_sheet(Sheet::parse(catches));
+    auto p = m.with_plus_group(3);
+    CHECK(p.last_age() == 3);
+    CHECK(p.plus_group());
+    CHECK(p.at(2019, 3) == 300);
+    CHECK(p.at(2019, 2) == 340);
+    AgeMatrix w(2019, 1, 3, 4, true, 0);
+    for (int y = 2019; y <= 2021; ++y) {
+        w.at(y, 3) = 0.6;
+        w.at(y, 4) = 0.9;
+    }
+    auto pw = w.with_plus_group(3, &m);
+    CHECK(pw.at(2019, 3) == Approx((210 * 0.6 + 90 * 0.9) / 300));
+    CHECK_THROWS_AS(m.with_plus_group(9), ow::InputError);
+    AgeMatrix wrong(2019, 1, 2, 4, true);
+    CHECK_THROWS_AS(w.with_plus_group(3, &wrong), ow::InputError);
+}
+
+TEST_CASE("the sum of products checks a catch against its landings", "[age-matrix]") {
+    auto m = AgeMatrix::from_sheet(Sheet::parse(catches));
+    AgeMatrix w(2019, 1, 3, 4, true, 500);
+    // 760 thousand fish of 500 g are 380 t; 418 t reported is ten per cent more.
+    auto sop = ow::sum_of_products(m, w, {{2019, 418.0}, {2021, 340.0}}, 1);
+    REQUIRE(sop.size() == 2);
+    CHECK(sop[0].computed == Approx(380000));
+    auto t = ow::sum_of_products(m, w, {{2019, 418.0}}, 1000);
+    CHECK(t[0].computed == Approx(380));
+    CHECK(t[0].ratio == Approx(1.1));
+    auto fixed = ow::sop_corrected(m, t);
+    CHECK(fixed.at(2019, 2) == Approx(374));
+    CHECK(fixed.at(2020, 2) == 300);
+    CHECK_THROWS_AS(ow::sum_of_products(m, w, {{2030, 1.0}}, 1), ow::InputError);
 }

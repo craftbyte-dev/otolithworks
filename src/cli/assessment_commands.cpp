@@ -14,6 +14,7 @@
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/reference_points.hpp"
 #include "otolithworks/retrospective.hpp"
+#include "otolithworks/sheet.hpp"
 #include "otolithworks/stock.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
@@ -104,6 +105,8 @@ struct VpaInputs {
     std::optional<std::string> maturity;
     std::optional<double> terminal;
     bool pope = false;
+    std::optional<std::string> landings;
+    bool sop_correct = false;
 };
 
 VpaInputs take_vpa_inputs(Args& args) {
@@ -121,6 +124,11 @@ VpaInputs take_vpa_inputs(Args& args) {
     in.maturity = args.option("maturity");
     in.terminal = args.number("terminal-f");
     in.pope = args.flag("pope");
+    in.landings = args.option("landings");
+    in.sop_correct = args.flag("sop-correct");
+    if (in.sop_correct && !in.landings) {
+        throw UsageError("--sop-correct needs the reported --landings");
+    }
     if (in.terminal && !(*in.terminal > 0)) {
         throw UsageError("--terminal-f must be positive");
     }
@@ -143,6 +151,7 @@ struct VpaRun {
     std::optional<TunedVpa> tuned;
     std::vector<double> ssb;
     std::vector<double> fbar;
+    std::vector<SopYear> sop;
 };
 
 VpaRun run_vpa(const VpaInputs& in, const std::string& catch_path, std::ostream& out) {
@@ -155,6 +164,20 @@ VpaRun run_vpa(const VpaInputs& in, const std::string& catch_path, std::ostream&
     r.m = matrix_or(in.m, r.catches, s.m);
     r.weights = matrix_or(in.weights, r.catches, s.stock_weight);
     r.maturity = matrix_or(in.maturity, r.catches, s.maturity);
+    if (in.landings) {
+        auto sheet = Sheet::read(*in.landings);
+        auto yc = sheet.need({"year"}, "year");
+        auto lc = sheet.need({"landings", "landings_t", "tonnes"}, "landings");
+        std::vector<std::pair<int, double>> landed;
+        for (std::size_t row = 0; row < sheet.rows(); ++row) {
+            landed.emplace_back(sheet.integer(row, yc), sheet.number(row, lc));
+        }
+        r.sop = sum_of_products(r.catches, by_age(r.catches, s.catch_weight), landed,
+                                1 / r.stock.tonnes(1));
+        if (in.sop_correct) {
+            r.catches = sop_corrected(r.catches, r.sop);
+        }
+    }
     r.indices = in.indices;
     r.options.vpa.pope = in.pope;
     if (in.terminal) {
@@ -248,6 +271,20 @@ int vpa_command(Args& args, Streams& io) {
     }
     out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
     t.print(out);
+    if (!run.sop.empty()) {
+        out << "\nsum of products against reported landings"
+            << (inputs.sop_correct ? ", catches corrected to match" : "") << '\n';
+        Table sop;
+        sop.column("year", Table::Align::left)
+            .column("reported t")
+            .column("catch x weight t")
+            .column("ratio");
+        for (const auto& y : run.sop) {
+            sop.row({std::to_string(y.year), text::fixed(y.reported, 0), text::fixed(y.computed, 0),
+                     text::fixed(y.ratio, 3)});
+        }
+        sop.print(out);
+    }
     if (tuned) {
         out << "\ncatchability by index and age (log q)\n";
         Table q;

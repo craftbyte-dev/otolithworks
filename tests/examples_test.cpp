@@ -132,3 +132,19 @@ TEST_CASE("consistency judges the whiting survey", "[examples]") {
     CHECK(short_survey.status == 1);
     CHECK_THAT(short_survey.err, ContainsSubstring("three cohorts"));
 }
+
+TEST_CASE("the whiting catch is checked against its landings", "[examples]") {
+    auto landings = example("north-shoal-whiting/landings.csv");
+    auto r = run({"vpa", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+                  "--landings", landings, example("north-shoal-whiting/catch.csv")});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("sum of products against reported landings\n"));
+    CHECK_THAT(r.out, ContainsSubstring("catch x weight t"));
+    auto fixed =
+        run({"vpa", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+             "--landings", landings, "--sop-correct", example("north-shoal-whiting/catch.csv")});
+    CHECK_THAT(fixed.out, ContainsSubstring("catches corrected to match"));
+    CHECK(run({"vpa", "--stock", whiting, "--terminal-f", "0.5", "--sop-correct",
+               example("north-shoal-whiting/catch.csv")})
+              .status == 2);
+}

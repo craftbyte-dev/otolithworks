@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <ostream>
+#include <utility>
 #include <vector>
 
 #include "otolithworks/matrix.hpp"
@@ -45,6 +46,12 @@ class AgeMatrix {
     std::vector<double> totals() const;
     std::vector<double> totals(const AgeMatrix& weights) const;
 
+    /// The matrix with a plus group at `age`: the values of that age and every older one
+    /// summed, as catch numbers are; or, given the numbers they belong to, averaged with those
+    /// numbers as weights, as mean weights at age are. Throws ow::InputError for an age
+    /// outside the matrix.
+    AgeMatrix with_plus_group(int age, const AgeMatrix* numbers = nullptr) const;
+
     /// The matrix without its last `n` years, for a retrospective run.
     AgeMatrix without_last(int n) const;
 
@@ -60,5 +67,23 @@ class AgeMatrix {
     bool plus_group_ = false;
     Matrix values_;
 };
+
+/// The sum of products check of a catch at age: reported landings in each year over the sum of
+/// catch numbers times catch weights, which should be close to one. `units_per_tonne` turns
+/// tonnes into the units of numbers times weights. Throws ow::InputError for a year of
+/// landings the catch does not have.
+struct SopYear {
+    int year = 0;
+    double reported = 0;
+    double computed = 0;
+    double ratio = 1;
+};
+std::vector<SopYear> sum_of_products(const AgeMatrix& catches, const AgeMatrix& weights,
+                                     const std::vector<std::pair<int, double>>& landings,
+                                     double units_per_tonne);
+
+/// The catch numbers scaled in each year by its sum of products ratio, so the catch at age
+/// adds up to the landings reported.
+AgeMatrix sop_corrected(const AgeMatrix& catches, const std::vector<SopYear>& sop);
 
 }  // namespace ow
