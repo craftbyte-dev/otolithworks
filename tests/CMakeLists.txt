@@ -26,6 +26,7 @@ add_executable(otolithworks_tests
   depletion_test.cpp
   equilibrium_test.cpp
   examples_test.cpp
+  growth_compare_test.cpp
   growth_fit_test.cpp
   growth_test.cpp
   ini_test.cpp

@@ -161,3 +161,25 @@ TEST_CASE("catchcurve estimates Z three ways", "[cli]") {
     auto short_limb = run({"catchcurve", "--first", "9", "-"}, s);
     CHECK(short_limb.status == 1);
 }
+
+TEST_CASE("growth compares two groups", "[cli]") {
+    ow::Growth female{ow::GrowthModel::von_bertalanffy, 68, 0.25, -0.5};
+    ow::Growth male{ow::GrowthModel::von_bertalanffy, 58, 0.25, -0.5};
+    std::string s = "age,length,sex\n";
+    const double wobble[] = {-1.0, 0.4, 0.0, -0.6, 1.2};
+    for (int a = 1; a <= 10; ++a) {
+        for (int i = 0; i < 5; ++i) {
+            s += std::to_string(a) + "," + std::to_string(female.length(a) + 1.5 * wobble[i]) +
+                 ",F\n";
+            s += std::to_string(a) + "," +
+                 std::to_string(male.length(a) + 1.5 * wobble[(i + 2) % 5]) + ",M\n";
+        }
+    }
+    auto r = run({"growth", "--by", "sex", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("growth of F and M compared"));
+    CHECK_THAT(r.out, ContainsSubstring("Linf equal"));
+    CHECK_THAT(r.out, ContainsSubstring("all parameters equal"));
+    CHECK(run({"growth", "--by", "area", "-"}, s).status == 1);
+    CHECK(run({"growth", "--by", "age", "-"}, s).status == 1);
+}

@@ -10,6 +10,7 @@
 #include "otolithworks/catch_curve.hpp"
 #include "otolithworks/error.hpp"
 #include "otolithworks/growth.hpp"
+#include "otolithworks/growth_compare.hpp"
 #include "otolithworks/growth_fit.hpp"
 #include "otolithworks/json.hpp"
 #include "otolithworks/length_weight.hpp"
@@ -46,6 +47,57 @@ int maturity_flag(std::string_view cell, int line) {
     throw InputError("cannot read '" + std::string(cell) + "' as mature or immature", line);
 }
 
+int compare_groups(const Sheet& sheet, const std::string& by, std::size_t ac, std::size_t lc,
+                   std::ostream& out) {
+    auto bc = sheet.column({by});
+    if (!bc) {
+        throw InputError("the sheet has no column called " + by);
+    }
+    std::vector<GrowthGroup> groups;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto a = sheet.maybe_number(r, ac);
+        auto l = sheet.maybe_number(r, lc);
+        std::string name(sheet.cell(r, *bc));
+        if (!a || !l || name.empty()) {
+            continue;
+        }
+        auto it = std::find_if(groups.begin(), groups.end(),
+                               [&](const GrowthGroup& g) { return g.name == name; });
+        if (it == groups.end()) {
+            groups.push_back({name, {}, {}});
+            it = groups.end() - 1;
+        }
+        it->ages.push_back(*a);
+        it->lengths.push_back(*l);
+    }
+    auto c = compare_growth(groups);
+    out << "von Bertalanffy growth of " << groups[0].name << " and " << groups[1].name
+        << " compared by likelihood ratio tests\n\n";
+    Table fits;
+    fits.column(by, Table::Align::left).column("fish").column("Linf").column("k").column("t0");
+    for (std::size_t g = 0; g < 2; ++g) {
+        const auto& f = c.fits[g];
+        fits.row({groups[g].name, std::to_string(f.n), text::fixed(f.growth.linf, 2),
+                  text::fixed(f.growth.k, 4), text::fixed(f.growth.t0, 3)});
+    }
+    fits.print(out);
+    out << '\n';
+    Table t;
+    t.column("hypothesis", Table::Align::left)
+        .column("rss")
+        .column("chi-square")
+        .column("df")
+        .column("p");
+    for (const auto& h : c.hypotheses) {
+        t.row({h.name, text::fixed(h.rss, 1), text::fixed(h.chi_square, 2), std::to_string(h.df),
+               text::fixed(h.p, 4)});
+    }
+    t.print(out);
+    out << "\n  separate curves leave a residual sum of squares of " << text::fixed(c.rss, 1)
+        << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int growth_command(Args& args, Streams& io) {
@@ -55,6 +107,7 @@ int growth_command(Args& args, Streams& io) {
     auto replicates = args.number("bootstrap");
     auto seed = args.number("seed").value_or(1);
     bool json = args.flag("json");
+    auto by = args.option("by");
     double level = level_of(args);
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
@@ -72,6 +125,9 @@ int growth_command(Args& args, Streams& io) {
         }
     }
     auto& out = io.out;
+    if (by) {
+        return compare_groups(sheet, *by, ac, lc, out);
+    }
     if (text::iequals(model_name, "all")) {
         Table t;
         t.column("model", Table::Align::left)

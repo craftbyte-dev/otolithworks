@@ -87,7 +87,9 @@ constexpr std::array<Command, 23> commands{{
      "  --level P      the confidence level of the limits; 0.95\n"
      "  --bootstrap N  also refit N resamples of the fish for percentile limits\n"
      "  --seed S       the seed of the resampling, so a run can be repeated; 1\n"
-     "  --json         write the fit and the mean lengths at age as JSON\n",
+     "  --json         write the fit and the mean lengths at age as JSON\n"
+     "  --by COL       fit each of two groups in a column, such as sex, and compare them by\n"
+     "                 Kimura's likelihood ratio tests\n",
      growth_command},
     {"lbi", "judge a fishery from the lengths in its catch",
      "otolithworks lbi (--stock FILE | --linf L --k K --m M --lmat L) [--lc L] [--width W] "

@@ -29,6 +29,7 @@ add_library(otolithworks_core
   src/depletion.cpp
   src/equilibrium.cpp
   src/growth.cpp
+  src/growth_compare.cpp
   src/growth_fit.cpp
   src/ini.cpp
   src/json.cpp
