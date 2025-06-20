@@ -80,6 +80,14 @@ TEST_CASE("chi-square p values", "[stats]") {
     CHECK(stats::chi_square_sf(1.0, 2) == Approx(0.6065306597));
 }
 
+TEST_CASE("F distribution p values", "[stats]") {
+    CHECK(stats::f_sf(3.10, 3, 20) == Approx(0.05).epsilon(0.01));
+    CHECK(stats::f_sf(4.96, 1, 10) == Approx(0.05).epsilon(0.01));
+    CHECK(stats::f_sf(1, 5, 5) == Approx(0.5));
+    CHECK(stats::f_sf(0, 2, 3) == 1);
+    CHECK_THROWS(stats::f_sf(1, 0, 3));
+}
+
 TEST_CASE("two sided multipliers", "[stats]") {
     CHECK(stats::two_sided(0.95) == Approx(1.959963985));
     CHECK(stats::two_sided(0.95, 8) == Approx(2.306004));

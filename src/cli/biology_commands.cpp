@@ -98,6 +98,51 @@ int compare_groups(const Sheet& sheet, const std::string& by, std::size_t ac, st
     return 0;
 }
 
+int compare_weights(const Sheet& sheet, const std::string& by, std::size_t lc, std::size_t wc,
+                    std::ostream& out) {
+    auto bc = sheet.column({by});
+    if (!bc) {
+        throw InputError("the sheet has no column called " + by);
+    }
+    std::vector<WeighedGroup> groups;
+    for (std::size_t r = 0; r < sheet.rows(); ++r) {
+        auto l = sheet.maybe_number(r, lc);
+        auto w = sheet.maybe_number(r, wc);
+        std::string name(sheet.cell(r, *bc));
+        if (!l || !w || name.empty()) {
+            continue;
+        }
+        auto it = std::find_if(groups.begin(), groups.end(),
+                               [&](const WeighedGroup& g) { return g.name == name; });
+        if (it == groups.end()) {
+            groups.push_back({name, {}, {}});
+            it = groups.end() - 1;
+        }
+        it->lengths.push_back(*l);
+        it->weights.push_back(*w);
+    }
+    auto c = compare_length_weight(groups);
+    out << "Length-weight relationships of " << groups.size() << " groups by " << by << "\n\n";
+    Table t;
+    t.column(by, Table::Align::left).column("fish").column("a").column("b").column("r squared");
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const auto& f = c.fits[g];
+        t.row({groups[g].name, std::to_string(f.line.n), text::significant(f.a, 4),
+               text::fixed(f.b, 4), text::fixed(f.line.r_squared, 4)});
+    }
+    t.print(out);
+    out << "\n  exponents differ: F " << text::fixed(c.f_slopes, 2) << " on " << c.df_groups
+        << " df, p = " << text::fixed(c.p_slopes, 4) << '\n';
+    if (c.p_slopes >= 0.05) {
+        out << "  with the common exponent " << text::fixed(c.common_b, 4)
+            << ", the levels differ: F " << text::fixed(c.f_levels, 2)
+            << ", p = " << text::fixed(c.p_levels, 4) << '\n';
+    } else {
+        out << "  the exponents differ, so the groups need relationships of their own\n";
+    }
+    return 0;
+}
+
 }  // namespace
 
 int growth_command(Args& args, Streams& io) {
@@ -238,12 +283,16 @@ int lw_command(Args& args, Streams& io) {
     auto length_col = args.option("length");
     auto weight_col = args.option("weight");
     double limit = args.number("outliers").value_or(3);
+    auto by = args.option("by");
     double level = level_of(args);
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
     auto lc = pick(sheet, length_col, {"length", "length_cm", "length_mm", "total_length", "tl"},
                    "length");
     auto wc = pick(sheet, weight_col, {"weight", "weight_g", "weight_kg", "wt"}, "weight");
+    if (by) {
+        return compare_weights(sheet, *by, lc, wc, io.out);
+    }
     std::vector<double> l;
     std::vector<double> w;
     std::vector<int> lines;

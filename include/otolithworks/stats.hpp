@@ -39,6 +39,9 @@ double t_quantile(double p, double df);
 /// The upper tail of the chi-square distribution, the p value of a statistic.
 double chi_square_sf(double x, double df);
 
+/// The upper tail of the F distribution with d1 and d2 degrees of freedom.
+double f_sf(double f, double d1, double d2);
+
 /// The x below which a chi-square variable with `df` degrees of freedom falls with
 /// probability p, as the Poisson limits on a count need it.
 double chi_square_quantile(double p, double df);

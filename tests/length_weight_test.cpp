@@ -110,3 +110,41 @@ TEST_CASE("relative condition is one at the fitted median weight", "[condition]"
     CHECK(ow::relative_condition(lw, 33, 0.0082 * std::pow(33, 3.05)) == Approx(1));
     CHECK(ow::relative_condition(lw, 33, 1.1 * 0.0082 * std::pow(33, 3.05)) == Approx(1.1));
 }
+
+namespace {
+
+ow::WeighedGroup weighed(const std::string& name, double a, double b, int shift) {
+    ow::WeighedGroup g{name, {}, {}};
+    const double wobble[] = {1.04, 0.97, 1.0, 0.95, 1.05};
+    for (int i = 0; i < 30; ++i) {
+        double l = 20 + i;
+        g.lengths.push_back(l);
+        g.weights.push_back(a * std::pow(l, b) * wobble[(i + shift) % 5]);
+    }
+    return g;
+}
+
+}  // namespace
+
+TEST_CASE("groups with one relationship do not differ", "[condition]") {
+    std::vector<ow::WeighedGroup> g{weighed("spring", 0.008, 3.05, 0),
+                                    weighed("autumn", 0.008, 3.05, 2)};
+    auto c = ow::compare_length_weight(g);
+    CHECK(c.n == 60);
+    CHECK(c.df_groups == 1);
+    CHECK(c.common_b == Approx(3.05).epsilon(0.01));
+    CHECK(c.p_slopes > 0.05);
+    CHECK(c.p_levels > 0.05);
+}
+
+TEST_CASE("fish fatter in one season differ in level, not slope", "[condition]") {
+    std::vector<ow::WeighedGroup> g{weighed("spring", 0.008, 3.05, 0),
+                                    weighed("autumn", 0.0092, 3.05, 2)};
+    auto c = ow::compare_length_weight(g);
+    CHECK(c.p_slopes > 0.05);
+    CHECK(c.p_levels < 0.001);
+    std::vector<ow::WeighedGroup> steep{weighed("a", 0.008, 2.9, 0), weighed("b", 0.004, 3.2, 1)};
+    CHECK(ow::compare_length_weight(steep).p_slopes < 0.001);
+    std::vector<ow::WeighedGroup> one{weighed("a", 0.008, 3, 0)};
+    CHECK_THROWS_AS(ow::compare_length_weight(one), ow::EstimateError);
+}

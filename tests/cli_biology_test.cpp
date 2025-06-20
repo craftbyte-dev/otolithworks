@@ -183,3 +183,21 @@ TEST_CASE("growth compares two groups", "[cli]") {
     CHECK(run({"growth", "--by", "area", "-"}, s).status == 1);
     CHECK(run({"growth", "--by", "age", "-"}, s).status == 1);
 }
+
+TEST_CASE("lw compares the groups in a column", "[cli]") {
+    std::string s = "length,weight,season\n";
+    const double wobble[] = {1.04, 0.97, 1.0, 0.95, 1.05};
+    for (int i = 0; i < 30; ++i) {
+        double l = 20 + i;
+        s += std::to_string(l) + "," + std::to_string(0.008 * std::pow(l, 3.05) * wobble[i % 5]) +
+             ",spring\n";
+        s += std::to_string(l) + "," +
+             std::to_string(0.0092 * std::pow(l, 3.05) * wobble[(i + 2) % 5]) + ",autumn\n";
+    }
+    auto r = run({"lw", "--by", "season", "-"}, s);
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("of 2 groups by season"));
+    CHECK_THAT(r.out, ContainsSubstring("with the common exponent 3.05"));
+    CHECK_THAT(r.out, ContainsSubstring("the levels differ"));
+    CHECK(run({"lw", "--by", "gear", "-"}, s).status == 1);
+}

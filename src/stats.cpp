@@ -246,6 +246,16 @@ double chi_square_sf(double x, double df) {
     return 1 - incomplete_gamma(df / 2, x / 2);
 }
 
+double f_sf(double f, double d1, double d2) {
+    if (!(d1 > 0) || !(d2 > 0)) {
+        throw std::invalid_argument("an F distribution needs positive degrees of freedom");
+    }
+    if (f <= 0) {
+        return 1;
+    }
+    return incomplete_beta(d2 / 2, d1 / 2, d2 / (d2 + d1 * f));
+}
+
 double chi_square_quantile(double p, double df) {
     if (!(p > 0 && p < 1)) {
         throw std::invalid_argument("a chi-square quantile needs 0 < p < 1");

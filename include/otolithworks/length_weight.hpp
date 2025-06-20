@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -65,5 +66,29 @@ double relative_weight(const StandardWeight& standard, double length_mm, double 
 /// Le Cren's relative condition Kn = W / (a L^b) against the population's own fit, which is 1
 /// for a fish of the expected (median) weight.
 double relative_condition(const LengthWeight& lw, double length, double weight);
+
+/// Fish of one group for a comparison of length weight relationships.
+struct WeighedGroup {
+    std::string name;
+    std::vector<double> lengths;
+    std::vector<double> weights;
+};
+
+/// An analysis of covariance of log weight on log length across groups: whether the exponents
+/// differ, and if not, whether the lines differ in level.
+struct LengthWeightComparison {
+    std::vector<LengthWeight> fits;
+    /// The exponent shared when every group is given the same slope.
+    double common_b = 0;
+    double f_slopes = 0;
+    double p_slopes = 1;
+    double f_levels = 0;
+    double p_levels = 1;
+    int df_groups = 0;
+    std::size_t n = 0;
+};
+
+/// Throws ow::EstimateError with fewer than two groups or a group that cannot be fitted.
+LengthWeightComparison compare_length_weight(std::span<const WeighedGroup> groups);
 
 }  // namespace ow

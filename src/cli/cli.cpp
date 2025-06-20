@@ -127,6 +127,8 @@ constexpr std::array<Command, 23> commands{{
      "  --length COL     the column of lengths; length, length_cm or tl by default\n"
      "  --weight COL     the column of weights; weight, weight_g or wt by default\n"
      "  --outliers SD    how many standard errors from the fit make a fish suspect; 3\n"
+     "  --by COL         fit each group in a column, such as month or sex, and test whether\n"
+     "                   their exponents and then their levels differ\n"
      "  --level P        the confidence level of the limits; 0.95\n",
      lw_command},
     {"mark", "estimate a population by mark and recapture",
