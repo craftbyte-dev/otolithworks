@@ -23,6 +23,7 @@ int catchcurve_command(Args& args, Streams& io);
 int consistency_command(Args& args, Streams& io);
 int cpue_command(Args& args, Streams& io);
 int depletion_command(Args& args, Streams& io);
+int forecast_command(Args& args, Streams& io);
 int growth_command(Args& args, Streams& io);
 int lbi_command(Args& args, Streams& io);
 int lengths_command(Args& args, Streams& io);

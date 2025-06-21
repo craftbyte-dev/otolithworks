@@ -148,3 +148,18 @@ TEST_CASE("the whiting catch is checked against its landings", "[examples]") {
                example("north-shoal-whiting/catch.csv")})
               .status == 2);
 }
+
+TEST_CASE("forecast tabulates the whiting's catch options", "[examples]") {
+    auto r = run({"forecast", "--stock", whiting, "--index",
+                  example("north-shoal-whiting/survey.csv") + "@0.6",
+                  example("north-shoal-whiting/catch.csv")});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("intermediate year 2025 at status quo F"));
+    CHECK_THAT(r.out, ContainsSubstring("catch 2026 t"));
+    CHECK_THAT(r.out, ContainsSubstring("F status quo x 1.25"));
+    CHECK_THAT(r.out, ContainsSubstring("Fmsy"));
+    CHECK_THAT(r.out, ContainsSubstring("F0.1"));
+    CHECK(run({"forecast", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+               "--recent", "40", example("north-shoal-whiting/catch.csv")})
+              .status == 2);
+}

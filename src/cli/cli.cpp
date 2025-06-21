@@ -13,7 +13,7 @@ namespace ow::cli {
 
 namespace {
 
-constexpr std::array<Command, 23> commands{{
+constexpr std::array<Command, 24> commands{{
     {"alk", "age a length sample with an age-length key",
      "otolithworks alk [--width W] [--start S] [--fill] [--key] [--number COL] AGED LENGTHS",
      "Builds an age-length key from the fish in AGED, which have a length and an age, and\n"
@@ -74,6 +74,16 @@ constexpr std::array<Command, 23> commands{{
      "  --removal   treat the rows as removal passes; no effort column is needed\n"
      "  --level P   the confidence level of the interval; 0.95\n",
      depletion_command},
+    {"forecast", "tabulate catch options for the advice year",
+     "otolithworks forecast --stock STOCK (--index FILE[@T] ... | --terminal-f F) [--recent N] "
+     "CATCH",
+     "Runs the VPA, carries its survivors into the intermediate year at status quo F, the mean\n"
+     "of the recent years' F-bar with their F at age, and tabulates the catch and the spawning\n"
+     "stock that follow in the advice year from F at multiples of status quo, F0.1 and, with the\n"
+     "stock file's recruitment, Fmsy. Recruitment is the geometric mean of the analysis's,\n"
+     "leaving out the last two years.\n\n"
+     "  --recent N   the years status quo F and selectivity are averaged over; 3\n",
+     forecast_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] "
      "[--bootstrap N [--seed S]] SHEET",

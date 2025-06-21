@@ -8,7 +8,9 @@
 
 #include "commands.hpp"
 #include "otolithworks/age_matrix.hpp"
+#include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
+#include "otolithworks/forecast.hpp"
 #include "otolithworks/json.hpp"
 #include "otolithworks/production_fit.hpp"
 #include "otolithworks/recruitment.hpp"
@@ -483,6 +485,99 @@ int status_command(Args& args, Streams& io) {
     out << "  the stock is " << now.kobe << '\n';
     double advice = rp.fmsy * std::min(1.0, ssb / rp.msy_btrigger);
     out << "  the advice rule would set F at " << text::fixed(advice, 3) << '\n';
+    return 0;
+}
+
+int forecast_command(Args& args, Streams& io) {
+    auto inputs = take_vpa_inputs(args);
+    int recent = static_cast<int>(args.number("recent").value_or(3));
+    auto files = args.finish(1, 1);
+    auto& out = io.out;
+    auto run = run_vpa(inputs, files[0], out);
+    const auto& st = run.stock;
+    const auto& v = run.vpa;
+    int last = run.catches.last_year();
+    int years = static_cast<int>(run.catches.years());
+    if (recent < 1 || recent > years) {
+        throw UsageError("--recent must be from 1 to the years of the catch");
+    }
+    ForecastSetup p;
+    p.schedule = st.schedule;
+    p.fbar_from = st.fbar_from;
+    p.fbar_to = st.fbar_to;
+    // Status quo: the mean F at age of the recent years and their mean F-bar.
+    std::size_t ages = run.catches.ages();
+    p.selectivity.assign(ages, 0);
+    for (int y = last - recent + 1; y <= last; ++y) {
+        auto f = v.f.year(y);
+        for (std::size_t i = 0; i < ages; ++i) {
+            p.selectivity[i] += f[i] / recent;
+        }
+        p.f_status_quo += run.fbar[static_cast<std::size_t>(y - run.catches.first_year())] / recent;
+    }
+    // Recruitment: the geometric mean leaving out the last two years, which the data barely see.
+    auto rec = v.recruits();
+    double logs = 0;
+    int counted = 0;
+    for (std::size_t i = 0; i + 2 < rec.size(); ++i) {
+        if (rec[i] > 0) {
+            logs += std::log(rec[i]);
+            ++counted;
+        }
+    }
+    p.recruits = counted > 0 ? std::exp(logs / counted) : rec.back();
+    // Survivors of the final year into the intermediate one.
+    auto n = v.n.year(last);
+    auto f = v.f.year(last);
+    p.start.assign(ages, 0);
+    for (std::size_t i = 0; i < ages; ++i) {
+        double left =
+            n[i] *
+            std::exp(-(f[i] + run.m.at(last, run.catches.first_age() + static_cast<int>(i))));
+        if (i + 1 < ages) {
+            p.start[i + 1] += left;
+        } else if (run.catches.plus_group()) {
+            p.start[i] += left;
+        }
+    }
+    p.start[0] = p.recruits;
+    std::vector<NamedF> named;
+    AgeSchedule fished = st.schedule;
+    double fbar_sel = 0;
+    for (int a = st.fbar_from; a <= st.fbar_to; ++a) {
+        fbar_sel += p.selectivity[static_cast<std::size_t>(a - st.schedule.first_age)];
+    }
+    fbar_sel /= st.fbar_to - st.fbar_from + 1;
+    for (std::size_t i = 0; i < ages; ++i) {
+        fished.selectivity[i] = fbar_sel > 0 ? p.selectivity[i] / fbar_sel : 0;
+    }
+    try {
+        named.push_back({"F0.1", f_01(fished)});
+    } catch (const EstimateError&) {
+        // A flat yield curve has no F0.1; leave it out of the table.
+    }
+    if (st.recruitment) {
+        named.push_back({"Fmsy", msy(fished, *st.recruitment).f_msy});
+    }
+    auto fc = short_term_forecast(p, {0, 0.5, 0.75, 1, 1.25, 1.5}, named);
+    out << "Short-term forecast of " << st.name << " from the VPA to " << last << "\n";
+    out << "  intermediate year " << last + 1 << " at status quo F "
+        << text::fixed(p.f_status_quo, 3) << " (mean of " << recent << " years): catch "
+        << text::fixed(st.tonnes(fc.intermediate_catch), 0) << " t\n";
+    out << "  recruitment assumed " << text::fixed(p.recruits, 0) << " "
+        << units::to_string(st.count) << " a year, SSB in " << last + 2 << " "
+        << text::fixed(st.tonnes(fc.ssb_advice_year), 0) << " t before fishing\n\n";
+    Table t;
+    t.column("basis", Table::Align::left)
+        .column("F" + std::to_string(st.fbar_from) + "-" + std::to_string(st.fbar_to))
+        .column("catch " + std::to_string(last + 2) + " t")
+        .column("SSB " + std::to_string(last + 3) + " t")
+        .column("SSB change");
+    for (const auto& o : fc.options) {
+        t.row({o.basis, text::fixed(o.f, 3), text::fixed(st.tonnes(o.catch_weight), 0),
+               text::fixed(st.tonnes(o.ssb_after), 0), text::fixed(100 * o.ssb_change, 1) + "%"});
+    }
+    t.print(out);
     return 0;
 }
 

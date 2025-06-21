@@ -23,6 +23,7 @@ otolithworks sr examples/north-shoal-whiting/recruitment.csv
 otolithworks msy examples/north-shoal-whiting/whiting.ini
 otolithworks vpa --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 --retro 5 examples/north-shoal-whiting/catch.csv
 otolithworks status --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 examples/north-shoal-whiting/catch.csv
+otolithworks forecast --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 examples/north-shoal-whiting/catch.csv
 otolithworks consistency examples/north-shoal-whiting/survey.csv
 otolithworks production examples/fisheries/production.csv
 otolithworks cpue --factors vessel,month --delta examples/fisheries/logbook.csv
@@ -72,7 +73,8 @@ command line that cannot be run.
   and Neyman allocation.
 * **Closed populations**: Petersen (Chapman and Bailey), Schnabel and
   Schumacher-Eschmeyer estimates; Leslie, DeLury and removal depletion.
-* **Management**: projections under constant F, constant catch, the ICES
+* **Management**: the short-term forecast of catch options for the advice
+  year; projections under constant F, constant catch, the ICES
   advice rule and the 40-10 rule, with limits on the change in catch, and
   stochastic recruitment for the risk of falling below Blim; an operating
   model that simulates a stock and the data its sampling would give.
