@@ -96,3 +96,44 @@ TEST_CASE("Evans and Hoenig pool by distance from the diagonal", "[age-reading]"
     std::vector<int> none;
     CHECK_THROWS_AS(ow::bowker(none, none), ow::EstimateError);
 }
+
+TEST_CASE("an ageing error matrix from a reference set", "[age-reading]") {
+    std::vector<int> truth{3, 3, 3, 3, 4, 4, 4, 4, 5, 5};
+    std::vector<int> read{3, 3, 3, 4, 4, 4, 5, 3, 5, 7};
+    auto e = ow::ageing_error(truth, read);
+    CHECK(e.first == 3);
+    CHECK(e.last() == 5);
+    CHECK(e.p[0][0] == 0.75);
+    CHECK(e.p[0][1] == 0.25);
+    CHECK(e.p[1][1] == 0.5);
+    CHECK(e.p[1][0] == 0.25);
+    // The read of 7 is counted at the oldest reference age.
+    CHECK(e.p[2][2] == 1);
+    CHECK(e.accuracy(4) == 0.5);
+    CHECK(e.accuracy(9) == 1);
+    CHECK_THROWS_AS(ow::ageing_error({}, {}), ow::EstimateError);
+}
+
+TEST_CASE("correcting an age composition undoes the misreading", "[age-reading]") {
+    ow::AgeingError e;
+    e.first = 2;
+    e.p = {{0.9, 0.1, 0.0}, {0.1, 0.8, 0.1}, {0.0, 0.2, 0.8}};
+    std::vector<double> truth{500, 300, 200};
+    std::vector<double> seen(3, 0);
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = 0; j < 3; ++j) {
+            seen[j] += truth[i] * e.p[i][j];
+        }
+    }
+    auto back = ow::correct_ages(e, seen);
+    CHECK(back[0] == Approx(500));
+    CHECK(back[1] == Approx(300));
+    CHECK(back[2] == Approx(200));
+    std::vector<double> wrong{1, 2};
+    CHECK_THROWS_AS(ow::correct_ages(e, wrong), ow::InputError);
+    ow::AgeingError blind;
+    blind.first = 1;
+    blind.p = {{0.5, 0.5}, {0.5, 0.5}};
+    std::vector<double> two{10, 10};
+    CHECK_THROWS_AS(ow::correct_ages(blind, two), ow::EstimateError);
+}

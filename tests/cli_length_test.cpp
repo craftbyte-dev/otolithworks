@@ -107,6 +107,9 @@ TEST_CASE("precision compares readers", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("exact agreement   8.3%"));
     CHECK_THAT(r.out, ContainsSubstring("chi-square 5.00 on 2 df, p = 0.0821"));
     CHECK_THAT(r.out, ContainsSubstring("age bias of reader_2 against reader_1"));
+    auto m = run({"precision", "--error-matrix", "-"}, s);
+    CHECK_THAT(m.out, ContainsSubstring("ageing error of reader_2 with reader_1 as the reference"));
+    CHECK_THAT(m.out, ContainsSubstring("true"));
     auto named = run({"precision", "--readers", "reader_2,reader_1", "-"}, s);
     CHECK_THAT(named.out, ContainsSubstring("age bias of reader_1 against reader_2"));
     auto one = run({"precision", "-"}, "otolith,reader_1\n1,3\n");

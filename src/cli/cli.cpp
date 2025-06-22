@@ -183,7 +183,9 @@ constexpr std::array<Command, 24> commands{{
      "and to within a year, the average percent error and coefficient of variation, the age\n"
      "bias table of the second reader against the first, and Bowker's and Evans and Hoenig's\n"
      "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
-     "  --readers COL,COL   the reader columns; those starting with reader by default\n",
+     "  --readers COL,COL   the reader columns; those starting with reader by default\n"
+     "  --error-matrix      also print how often the second reader reads each age of the\n"
+     "                      first, taken as the reference, as each age\n",
      precision_command},
     {"production", "fit a surplus production model to catch and an index",
      "otolithworks production [--model NAME] [--shape P] [--depletion D|free] SHEET",

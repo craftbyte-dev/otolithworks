@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "otolithworks/error.hpp"
+#include "otolithworks/matrix.hpp"
 #include "otolithworks/stats.hpp"
 
 namespace ow {
@@ -153,6 +154,78 @@ Symmetry evans_hoenig(std::span<const int> one, std::span<const int> two) {
     }
     s.p = s.df > 0 ? stats::chi_square_sf(s.chi_square, s.df) : 1;
     return s;
+}
+
+double AgeingError::accuracy(int age) const {
+    if (age < first || age > last()) {
+        return 1;
+    }
+    auto i = static_cast<std::size_t>(age - first);
+    return p[i][i];
+}
+
+AgeingError ageing_error(std::span<const int> reference, std::span<const int> reader) {
+    check_pairs(reference, reader);
+    auto [lo, hi] = std::minmax_element(reference.begin(), reference.end());
+    AgeingError e;
+    e.first = *lo;
+    auto size = static_cast<std::size_t>(*hi - *lo + 1);
+    std::vector<std::vector<double>> counts(size, std::vector<double>(size, 0));
+    for (std::size_t k = 0; k < reference.size(); ++k) {
+        auto i = static_cast<std::size_t>(reference[k] - e.first);
+        int read = std::clamp(reader[k], *lo, *hi);
+        auto j = static_cast<std::size_t>(read - e.first);
+        counts[i][j] += 1;
+    }
+    e.p.assign(size, std::vector<double>(size, 0));
+    for (std::size_t i = 0; i < size; ++i) {
+        double total = 0;
+        for (double c : counts[i]) {
+            total += c;
+        }
+        for (std::size_t j = 0; j < size; ++j) {
+            e.p[i][j] = total > 0 ? counts[i][j] / total : (i == j ? 1 : 0);
+        }
+    }
+    return e;
+}
+
+std::vector<double> correct_ages(const AgeingError& e, std::span<const double> observed) {
+    std::size_t n = e.p.size();
+    if (observed.size() != n) {
+        throw InputError("the age composition has " + std::to_string(observed.size()) +
+                         " ages where the ageing error matrix has " + std::to_string(n));
+    }
+    double total = 0;
+    for (double v : observed) {
+        total += v;
+    }
+    // observed_j = sum_i true_i p[i][j]; solve for true by least squares on the transpose.
+    Matrix pt(n, n);
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            pt(j, i) = e.p[i][j];
+        }
+    }
+    std::vector<double> truth;
+    try {
+        truth = least_squares(pt, observed);
+    } catch (const EstimateError&) {
+        throw EstimateError(
+            "the ageing error matrix cannot be inverted: some ages are never "
+            "told apart");
+    }
+    double kept = 0;
+    for (double& v : truth) {
+        v = std::max(v, 0.0);
+        kept += v;
+    }
+    if (kept > 0) {
+        for (double& v : truth) {
+            v *= total / kept;
+        }
+    }
+    return truth;
 }
 
 }  // namespace ow

@@ -56,4 +56,27 @@ Symmetry bowker(std::span<const int> one, std::span<const int> two);
 /// its power when the table is sparse.
 Symmetry evans_hoenig(std::span<const int> one, std::span<const int> two);
 
+/// How often an otolith of each true age is read as each age, from readings of a reference
+/// set whose ages are known or agreed by an expert panel: `p[i][j]` is the chance that a fish
+/// of age `first + i` is read as `first + j`.
+struct AgeingError {
+    int first = 0;
+    std::vector<std::vector<double>> p;
+
+    int last() const { return first + static_cast<int>(p.size()) - 1; }
+
+    /// The chance of reading `age` correctly.
+    double accuracy(int age) const;
+};
+
+/// Builds the matrix from pairs of reference ages and a reader's ages. Ages read outside the
+/// reference range are counted at its ends. A true age with no reference fish is taken as
+/// always read correctly. Throws ow::EstimateError with no pairs.
+AgeingError ageing_error(std::span<const int> reference, std::span<const int> reader);
+
+/// What the reader's age composition would be if every fish had been aged correctly: the
+/// solution of observed = P' true by least squares, held to no negative numbers and the same
+/// total. Throws ow::InputError when the composition's length does not match the matrix.
+std::vector<double> correct_ages(const AgeingError& e, std::span<const double> observed);
+
 }  // namespace ow

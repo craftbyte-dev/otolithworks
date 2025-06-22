@@ -42,6 +42,7 @@ std::vector<std::size_t> columns_like(const Sheet& sheet, const std::optional<st
 
 int precision_command(Args& args, Streams& io) {
     auto named = args.option("readers");
+    bool matrix = args.flag("error-matrix");
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
     auto cols = columns_like(sheet, named, "reader");
@@ -90,6 +91,24 @@ int precision_command(Args& args, Streams& io) {
         << " df, p = " << text::fixed(b.p, 4) << '\n';
     out << "  Evans and Hoenig's   chi-square " << text::fixed(e.chi_square, 2) << " on " << e.df
         << " df, p = " << text::fixed(e.p, 4) << '\n';
+    if (matrix) {
+        auto err = ageing_error(one, two);
+        out << "\nageing error of " << h[cols[1]] << " with " << h[cols[0]]
+            << " as the reference: the share of each age read as each age\n";
+        Table m;
+        m.column("true");
+        for (int a = err.first; a <= err.last(); ++a) {
+            m.column(std::to_string(a));
+        }
+        for (std::size_t i = 0; i < err.p.size(); ++i) {
+            std::vector<std::string> row{std::to_string(err.first + static_cast<int>(i))};
+            for (double v : err.p[i]) {
+                row.push_back(v > 0 ? text::fixed(v, 2) : "");
+            }
+            m.row(row);
+        }
+        m.print(out);
+    }
     return 0;
 }
 
