@@ -261,6 +261,8 @@ constexpr std::array<Command, 24> commands{{
      "of tows among the strata by area and by Neyman's rule for the next survey.\n\n"
      "  --strata FILE   a sheet of stratum names and their areas\n"
      "  --q Q           the gear's catchability for the swept area total; 1\n"
+     "  --delta         estimate each stratum by Pennington's delta distribution, for\n"
+     "                  catches that are often zero and lognormal when not\n"
      "  --allocate N    share N tows among the strata\n"
      "  --level P       the confidence level of the interval; 0.95\n",
      survey_command},

@@ -105,6 +105,7 @@ int survey_command(Args& args, Streams& io) {
         throw UsageError("give the strata and their areas with --strata");
     }
     double q = args.number("q").value_or(1);
+    bool delta = args.flag("delta");
     auto allocation = args.number("allocate");
     double level = level_of(args);
     auto files = args.finish(1, 1);
@@ -127,11 +128,11 @@ int survey_command(Args& args, Streams& io) {
         }
         tows.push_back(std::move(t));
     }
-    auto s = stratified_mean(tows, areas);
+    auto s = stratified_mean(tows, areas, delta);
     auto [lo, hi] = s.interval(level);
     auto& out = io.out;
     out << "Stratified survey estimate from " << tows.size() << " tows in " << s.strata.size()
-        << " strata\n\n";
+        << " strata" << (delta ? ", by Pennington's delta distribution" : "") << "\n\n";
     Table t;
     t.column("stratum", Table::Align::left)
         .column("area")

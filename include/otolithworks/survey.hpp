@@ -43,11 +43,21 @@ struct StratifiedMean {
     double total(double catchability = 1) const;
 };
 
+/// With `delta`, each stratum's mean and variance are Pennington's delta-distribution ones.
 /// Throws ow::InputError for a tow in a stratum with no area, a stratum area that is not
 /// positive or a swept area missing on some tows but not others, and ow::EstimateError for a
 /// stratum with fewer than two tows, whose variance is unknown.
 StratifiedMean stratified_mean(std::span<const Tow> tows,
-                               const std::map<std::string, double>& areas);
+                               const std::map<std::string, double>& areas, bool delta = false);
+
+/// Pennington's (1983) estimate of the mean of catches that are often zero and lognormal when
+/// not, with its variance: more efficient than the plain mean for such catches, which trawl
+/// surveys of patchy species give.
+struct DeltaMean {
+    double mean = 0;
+    double variance = 0;
+};
+DeltaMean pennington(std::span<const double> values);
 
 /// How a fixed number of tows is best shared among the strata: in proportion to area, or
 /// Neyman's allocation in proportion to area times standard deviation, which minimises the

@@ -91,3 +91,33 @@ TEST_CASE("Neyman allocation sends tows where the variance is", "[survey]") {
     CHECK(p["deep"] == 9);
     CHECK_THROWS_AS(ow::allocate(s, 3), ow::InputError);
 }
+
+TEST_CASE("Pennington's delta mean", "[survey]") {
+    // Lognormal catches with a third of the tows empty.
+    std::vector<double> v{0, 0, 0, 0, 0, 12, 30, 7, 55, 18, 9, 41, 22, 15, 0};
+    auto d = ow::pennington(v);
+    double plain = 0;
+    for (double x : v) {
+        plain += x / 15;
+    }
+    CHECK(d.mean == Approx(plain).epsilon(0.15));
+    CHECK(d.variance > 0);
+    std::vector<double> none{0, 0, 0};
+    CHECK(ow::pennington(none).mean == 0);
+    std::vector<double> one{0, 0, 30};
+    CHECK(ow::pennington(one).mean == Approx(10));
+    std::vector<double> same{5, 5, 5, 5};
+    CHECK(ow::pennington(same).mean == Approx(5));
+    CHECK(ow::pennington(same).variance == Approx(0).margin(1e-12));
+    CHECK_THROWS_AS(ow::pennington({}), ow::EstimateError);
+}
+
+TEST_CASE("a delta stratified mean on zero heavy tows", "[survey]") {
+    std::vector<Tow> t{{"a", 0, {}}, {"a", 0, {}}, {"a", 14, {}}, {"a", 40, {}}, {"a", 9, {}},
+                       {"b", 2, {}}, {"b", 0, {}}, {"b", 5, {}},  {"b", 3, {}}};
+    std::map<std::string, double> area{{"a", 100}, {"b", 100}};
+    auto plain = ow::stratified_mean(t, area);
+    auto delta = ow::stratified_mean(t, area, true);
+    CHECK(delta.mean == Approx(plain.mean).epsilon(0.3));
+    CHECK(delta.se > 0);
+}

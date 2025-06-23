@@ -75,6 +75,10 @@ TEST_CASE("the otolith, fishery and survey examples run", "[examples]") {
     CHECK(run({"survey", "--strata", example("surveys/strata.csv"), "--allocate", "40",
                example("surveys/tows.csv")})
               .status == 0);
+    auto delta = run({"survey", "--delta", "--strata", example("surveys/strata.csv"),
+                      example("surveys/tows.csv")});
+    CHECK(delta.status == 0);
+    CHECK_THAT(delta.out, ContainsSubstring("by Pennington's delta distribution"));
     CHECK(run({"mark", example("surveys/census.csv")}).status == 0);
     CHECK(run({"depletion", "--removal", example("surveys/removal.csv")}).status == 0);
     CHECK(run({"depletion", example("surveys/depletion.csv")}).status == 0);
