@@ -28,15 +28,42 @@ Table estimate_table(double level) {
     return t;
 }
 
+int plan_marking(double n, double accuracy, double level, std::ostream& out) {
+    out << "Petersen study of about " << text::format(n, 0) << " fish to within "
+        << text::format(100 * accuracy, 1) << "% at " << percent(level) << " confidence\n\n";
+    Table t;
+    t.column("marked").column("second sample").column("recaptures expected");
+    for (double share : {0.02, 0.05, 0.1, 0.2, 0.3, 0.5}) {
+        double m = std::round(share * n);
+        if (m < 1) {
+            continue;
+        }
+        double c = second_sample_needed(n, m, accuracy, level);
+        t.row({text::fixed(m, 0), text::fixed(c, 0), text::fixed(expected_recaptures(n, m, c), 1)});
+    }
+    t.print(out);
+    out << "\n  marking more fish first is cheaper than catching more of them later only while\n"
+           "  the cost of a mark is below the cost of a fish in the second sample\n";
+    return 0;
+}
+
 }  // namespace
 
 int mark_command(Args& args, Streams& io) {
+    auto plan = args.number("plan");
+    double accuracy = args.number("accuracy").value_or(0.25);
     auto marked = args.number("marked");
     auto caught = args.number("caught");
     auto recaptured = args.number("recaptured");
     double level = level_of(args);
     auto files = args.finish(0, 1);
     auto& out = io.out;
+    if (plan) {
+        if (marked || caught || recaptured || !files.empty()) {
+            throw UsageError("--plan works out a study before any fish are marked");
+        }
+        return plan_marking(*plan, accuracy, level, out);
+    }
     auto t = estimate_table(level);
     if (files.empty()) {
         if (!marked || !caught || !recaptured) {

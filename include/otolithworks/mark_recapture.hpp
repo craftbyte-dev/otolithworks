@@ -42,4 +42,14 @@ PopulationEstimate schnabel(std::span<const CensusSample> samples, double level 
 /// biased when catchability changes from sample to sample.
 PopulationEstimate schumacher_eschmeyer(std::span<const CensusSample> samples, double level = 0.95);
 
+/// How large the second sample of a Petersen study must be for the estimate to fall within
+/// `accuracy` (a share, such as 0.25) of a population of about `n` with the given confidence,
+/// when `marked` fish are released first: from the normal approximation to the estimate's
+/// variance, C = a (1 - M/N) / (M + a (1 - M/N) / N) with a = z^2 N / accuracy^2. Throws
+/// ow::InputError for a population, accuracy or marking that cannot be.
+double second_sample_needed(double n, double marked, double accuracy, double level = 0.95);
+
+/// The marked fish expected back in a second sample: R = M C / N.
+double expected_recaptures(double n, double marked, double caught);
+
 }  // namespace ow

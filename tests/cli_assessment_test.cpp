@@ -226,6 +226,11 @@ TEST_CASE("mark gives Petersen and census estimates", "[cli]") {
     auto c = run({"mark", "-"}, census);
     CHECK(c.status == 0);
     CHECK_THAT(c.out, ContainsSubstring("Schumacher-Eschmeyer"));
+    auto plan = run({"mark", "--plan", "5000", "--accuracy", "0.1"});
+    CHECK(plan.status == 0);
+    CHECK_THAT(plan.out, ContainsSubstring("about 5000 fish to within 10%"));
+    CHECK_THAT(plan.out, ContainsSubstring("recaptures expected"));
+    CHECK(run({"mark", "--plan", "5000", "--marked", "10"}).status == 2);
     CHECK(run({"mark"}).status == 2);
     CHECK(run({"mark", "--marked", "10", "-"}, census).status == 2);
 }

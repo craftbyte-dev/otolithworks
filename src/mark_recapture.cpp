@@ -150,4 +150,25 @@ PopulationEstimate schumacher_eschmeyer(std::span<const CensusSample> samples, d
     return e;
 }
 
+double second_sample_needed(double n, double marked, double accuracy, double level) {
+    if (!(n > 0) || !(marked > 0) || marked >= n) {
+        throw InputError("plan for a positive population and fewer marks than fish");
+    }
+    if (!(accuracy > 0 && accuracy < 1)) {
+        throw InputError("the accuracy is a share of the population between 0 and 1");
+    }
+    double z = stats::two_sided(level);
+    double a = z * z * n / (accuracy * accuracy);
+    double left = 1 - marked / n;
+    double c = a * left / (marked + a * left / n);
+    return std::min(std::ceil(c), n);
+}
+
+double expected_recaptures(double n, double marked, double caught) {
+    if (!(n > 0)) {
+        throw InputError("a population must be positive");
+    }
+    return marked * caught / n;
+}
+
 }  // namespace ow

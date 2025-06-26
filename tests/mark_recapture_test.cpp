@@ -92,3 +92,23 @@ TEST_CASE("a census needs samples with marks at large", "[mark-recapture]") {
     std::vector<CensusSample> two{{100, 0, 100}, {100, 10, 90}};
     CHECK_THROWS_AS(ow::schumacher_eschmeyer(two), ow::EstimateError);
 }
+
+TEST_CASE("planning the second sample of a Petersen study", "[mark-recapture]") {
+    // For N = 1000 and 200 marked, 25% accuracy at 95% needs C from the closed form.
+    double z = 1.959963985;
+    double a = z * z * 1000 / (0.25 * 0.25);
+    double c = a * 0.8 / (200 + a * 0.8 / 1000);
+    CHECK(ow::second_sample_needed(1000, 200, 0.25) == std::ceil(c));
+    double c10 = ow::second_sample_needed(1000, 200, 0.10);
+    CHECK(c10 > ow::second_sample_needed(1000, 200, 0.25));
+    CHECK(ow::second_sample_needed(1000, 400, 0.25) < ow::second_sample_needed(1000, 200, 0.25));
+    // The variance the plan assumes is met at the plan's sample.
+    double m = 200;
+    double cv = std::sqrt(1000 * (1 - c10 / 1000) * (1 - m / 1000) / (m * c10));
+    CHECK(z * cv <= 0.10 + 1e-9);
+    CHECK(ow::second_sample_needed(1000, 20, 0.01) == 1000);
+    CHECK(ow::expected_recaptures(1000, 200, 150) == 30);
+    CHECK_THROWS_AS(ow::second_sample_needed(1000, 1000, 0.25), ow::InputError);
+    CHECK_THROWS_AS(ow::second_sample_needed(1000, 100, 1.5), ow::InputError);
+    CHECK_THROWS_AS(ow::expected_recaptures(0, 1, 1), ow::InputError);
+}

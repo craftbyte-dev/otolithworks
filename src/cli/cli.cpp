@@ -150,6 +150,9 @@ constexpr std::array<Command, 24> commands{{
      "  --marked M       fish marked and released\n"
      "  --caught C       fish caught in the second sample\n"
      "  --recaptured R   marked fish among them\n"
+     "  --plan N         plan a study of about N fish instead: the second sample each number\n"
+     "                   of marks needs\n"
+     "  --accuracy A     the share of N the plan's estimate should fall within; 0.25\n"
      "  --level P        the confidence level of the interval; 0.95\n",
      mark_command},
     {"maturity", "fit a maturity ogive", "otolithworks maturity [--age] [--level P] SHEET",
