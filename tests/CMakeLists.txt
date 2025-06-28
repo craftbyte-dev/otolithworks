@@ -44,6 +44,7 @@ add_executable(otolithworks_tests
   production_fit_test.cpp
   production_test.cpp
   projection_test.cpp
+  properties_test.cpp
   random_test.cpp
   readme_test.cpp
   recruitment_test.cpp
