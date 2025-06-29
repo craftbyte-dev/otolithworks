@@ -174,7 +174,11 @@ double Stock::linf_cm() const {
 }
 
 Stock read_stock(const std::filesystem::path& path) {
-    return load_stock(Ini::read(path));
+    try {
+        return load_stock(Ini::read(path));
+    } catch (const InputError& e) {
+        throw e.from(path.filename().string());
+    }
 }
 
 }  // namespace ow

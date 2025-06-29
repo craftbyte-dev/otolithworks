@@ -201,3 +201,18 @@ TEST_CASE("lw compares the groups in a column", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("the levels differ"));
     CHECK(run({"lw", "--by", "gear", "-"}, s).status == 1);
 }
+
+TEST_CASE("errors name the file and line they come from", "[cli]") {
+    auto path = scratch("named-ages.csv", "age,length\n1,20\n2,thirty\n");
+    auto r = run({"growth", path});
+    CHECK(r.status == 1);
+    CHECK_THAT(r.err, ContainsSubstring(
+                          "otolithworks-cli-named-ages.csv, line 3: length is not a number"));
+    auto stock = scratch("named-stock.ini", "[stock]\nlast age = 5\n[growth]\nlinf = 40\n");
+    auto y = run({"ypr", stock});
+    CHECK(y.status == 1);
+    CHECK_THAT(y.err,
+               ContainsSubstring("otolithworks-cli-named-stock.ini, line 3: [growth] needs k"));
+    std::filesystem::remove(path);
+    std::filesystem::remove(stock);
+}

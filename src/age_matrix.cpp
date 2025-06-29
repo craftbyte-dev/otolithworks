@@ -74,7 +74,7 @@ AgeMatrix AgeMatrix::read(const std::filesystem::path& path, double missing) {
     try {
         return from_sheet(Sheet::read(path), missing);
     } catch (const InputError& e) {
-        throw InputError(path.filename().string() + ": " + e.what());
+        throw e.from(path.filename().string());
     }
 }
 

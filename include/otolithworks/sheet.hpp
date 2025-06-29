@@ -51,7 +51,11 @@ class Sheet {
     /// A cell that must be a whole number.
     int integer(std::size_t row, std::size_t column) const;
 
+    /// The file the sheet was read from, which its errors name; empty for standard input.
+    const std::string& source() const { return source_; }
+
   private:
+    std::string source_;
     std::vector<std::string> header_;
     std::vector<std::vector<std::string>> rows_;
     std::vector<int> lines_;

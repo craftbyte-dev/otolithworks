@@ -119,7 +119,14 @@ Sheet Sheet::parse(std::string_view input) {
 }
 
 Sheet Sheet::read(const std::filesystem::path& path) {
-    return parse(read_file(path));
+    auto name = path.filename().string();
+    try {
+        Sheet s = parse(read_file(path));
+        s.source_ = name;
+        return s;
+    } catch (const InputError& e) {
+        throw e.from(name);
+    }
 }
 
 std::optional<std::size_t> Sheet::column(std::initializer_list<std::string_view> names) const {
@@ -145,7 +152,7 @@ std::size_t Sheet::need(std::initializer_list<std::string_view> names,
         message += (first ? "" : ", ") + std::string(name);
         first = false;
     }
-    throw InputError(message + ")");
+    throw InputError(message + ")", 0, source_);
 }
 
 std::string_view Sheet::cell(std::size_t row, std::size_t column) const {
@@ -156,7 +163,7 @@ std::string_view Sheet::cell(std::size_t row, std::size_t column) const {
 double Sheet::number(std::size_t row, std::size_t column) const {
     auto value = maybe_number(row, column);
     if (!value) {
-        throw InputError(header_.at(column) + " is blank", line(row));
+        throw InputError(header_.at(column) + " is blank", line(row), source_);
     }
     return *value;
 }
@@ -168,7 +175,8 @@ std::optional<double> Sheet::maybe_number(std::size_t row, std::size_t column) c
     }
     auto value = text::number(c);
     if (!value) {
-        throw InputError(header_.at(column) + " is not a number: " + std::string(c), line(row));
+        throw InputError(header_.at(column) + " is not a number: " + std::string(c), line(row),
+                         source_);
     }
     return value;
 }
@@ -178,7 +186,7 @@ int Sheet::integer(std::size_t row, std::size_t column) const {
     auto value = text::integer(c);
     if (!value) {
         throw InputError(header_.at(column) + " is not a whole number: " + std::string(c),
-                         line(row));
+                         line(row), source_);
     }
     return *value;
 }

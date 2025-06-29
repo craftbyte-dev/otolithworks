@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -84,4 +85,35 @@ TEST_CASE("sheets are read from files", "[sheet]") {
     std::filesystem::remove(path);
     CHECK(s.integer(0, 1) == 12);
     CHECK_THROWS_AS(Sheet::read(path), InputError);
+}
+
+TEST_CASE("errors from a file name it", "[sheet]") {
+    auto path = std::filesystem::temp_directory_path() / "otolithworks-named-sheet.csv";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "age,count\n3,twelve\n4,\n";
+    }
+    auto s = Sheet::read(path);
+    CHECK(s.source() == "otolithworks-named-sheet.csv");
+    CHECK_THROWS_WITH(s.integer(0, 1),
+                      "otolithworks-named-sheet.csv, line 2: count is not a whole number: twelve");
+    CHECK_THROWS_WITH(s.number(1, 1), ContainsSubstring("sheet.csv, line 3: count is blank"));
+    CHECK_THROWS_WITH(s.need({"length"}, "length"), ContainsSubstring("sheet.csv: the sheet has"));
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "a,b\n1,2,3\n";
+    }
+    CHECK_THROWS_WITH(Sheet::read(path), ContainsSubstring("named-sheet.csv, line 2: the row has"));
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("an input error keeps its parts", "[sheet]") {
+    InputError e("k is missing", 7);
+    CHECK(std::string(e.what()) == "line 7: k is missing");
+    auto named = e.from("stock.ini");
+    CHECK(std::string(named.what()) == "stock.ini, line 7: k is missing");
+    CHECK(named.detail() == "k is missing");
+    CHECK(named.line() == 7);
+    CHECK(named.from("other.ini").source() == "stock.ini");
+    CHECK(std::string(InputError("no file", 0, "a.csv").what()) == "a.csv: no file");
 }
