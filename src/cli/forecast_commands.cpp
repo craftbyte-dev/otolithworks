@@ -163,6 +163,7 @@ int project_command(Args& args, Streams& io) {
     setup.first_year = first_year;
     setup.years = years;
     setup.recruitment_sigma = replicates > 1 ? st.recruitment_sigma : 0;
+    setup.recruitment_rho = st.recruitment_rho;
     setup.start = numbers_path ? numbers_from(load_sheet(*numbers_path, io), st.schedule)
                                : equilibrium_start(st.schedule, *st.recruitment, *from_f);
     double b_lim = blim ? *blim * per_tonne : 0;

@@ -169,3 +169,36 @@ TEST_CASE("many projections give percentiles and a risk", "[projection]") {
     CHECK_THROWS_AS(ow::project_many(p, HarvestRule{RuleKind::constant_f, 0.2}, 0, blim, 3),
                     ow::InputError);
 }
+
+TEST_CASE("autocorrelated recruitment comes in runs", "[projection]") {
+    auto p = whiting();
+    p.years = 400;
+    p.start = equilibrium_numbers(p, 0.3);
+    p.recruitment_sigma = 0.5;
+    auto lag_one = [&](double rho) {
+        p.recruitment_rho = rho;
+        ow::Random r(8);
+        auto run = ow::project(p, HarvestRule{RuleKind::constant_f, 0.3}, &r);
+        std::vector<double> logs;
+        for (std::size_t i = 1; i < run.size(); ++i) {
+            logs.push_back(std::log(run[i].recruits));
+        }
+        double mean = 0;
+        for (double v : logs) {
+            mean += v / static_cast<double>(logs.size());
+        }
+        double num = 0;
+        double den = 0;
+        for (std::size_t i = 0; i < logs.size(); ++i) {
+            den += (logs[i] - mean) * (logs[i] - mean);
+            if (i > 0) {
+                num += (logs[i] - mean) * (logs[i - 1] - mean);
+            }
+        }
+        return num / den;
+    };
+    CHECK(lag_one(0.8) > lag_one(0) + 0.4);
+    p.recruitment_rho = 1;
+    ow::Random r(1);
+    CHECK_THROWS_AS(ow::project(p, HarvestRule{RuleKind::constant_f, 0.3}, &r), ow::InputError);
+}

@@ -67,6 +67,9 @@ struct ProjectionSetup {
     /// The sigma of lognormal recruitment deviations; with zero, recruitment is the median of
     /// the relation, and the generator is not used.
     double recruitment_sigma = 0;
+    /// The lag one autocorrelation of the deviations, for stocks whose good and bad years come
+    /// in runs. The deviations keep their sigma whatever rho is.
+    double recruitment_rho = 0;
     /// The catch of the year before the first, for the TAC change limit.
     std::optional<double> last_catch;
 };

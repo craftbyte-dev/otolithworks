@@ -48,8 +48,8 @@ struct Simulation {
 };
 
 /// Runs the stock from the equilibrium of the first year's F, with the stock file's
-/// recruitment and its sigma. Throws ow::InputError when the stock has no recruitment, fewer
-/// than three years are asked for or an F is negative.
+/// recruitment, its sigma and its autocorrelation. Throws ow::InputError when the stock has no
+/// recruitment, fewer than three years are asked for or an F is negative.
 Simulation simulate(const Stock& stock, const SimulationSetup& setup);
 
 }  // namespace ow

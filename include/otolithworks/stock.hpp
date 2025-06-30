@@ -23,6 +23,8 @@ struct Stock {
     std::optional<StockRecruit> recruitment;
     /// The sigma of log recruitment about the relation, for stochastic projections.
     double recruitment_sigma = 0;
+    /// Their lag one autocorrelation.
+    double recruitment_rho = 0;
     /// The ages F-bar is averaged over.
     int fbar_from = 0;
     int fbar_to = 0;

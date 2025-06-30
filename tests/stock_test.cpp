@@ -84,6 +84,12 @@ TEST_CASE("recruitment by steepness or by its parameters", "[stock]") {
     CHECK(steep.recruitment->steepness(phi0) == Approx(0.8));
     CHECK(steep.recruitment->equilibrium_recruits(phi0) == Approx(20000));
     CHECK(steep.recruitment_sigma == 0.5);
+    auto runs = ow::load_stock(Ini::parse(
+        whiting + "[recruitment]\nsteepness = 0.8\nr0 = 20000\nsigma = 0.5\nrho = 0.6\n"));
+    CHECK(runs.recruitment_rho == 0.6);
+    CHECK_THROWS_AS(
+        ow::load_stock(Ini::parse(whiting + "[recruitment]\na = 4\nb = 0.1\nrho = 1.5\n")),
+        ow::InputError);
     auto direct =
         ow::load_stock(Ini::parse(whiting + "[recruitment]\nmodel = ricker\na = 4\nb = 0.001\n"));
     CHECK(direct.recruitment->model == ow::Recruitment::ricker);

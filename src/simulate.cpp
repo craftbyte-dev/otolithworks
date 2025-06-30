@@ -48,6 +48,8 @@ Simulation simulate(const Stock& stock, const SimulationSetup& setup) {
         x *= std::exp(-z);
     }
     double sigma_r = stock.recruitment_sigma;
+    double rho = stock.recruitment_rho;
+    double deviation = 0;
     double sigma_s = std::sqrt(std::log(1 + setup.survey_cv * setup.survey_cv));
     for (std::size_t t = 0; t < years; ++t) {
         int year = setup.first_year + static_cast<int>(t);
@@ -105,7 +107,12 @@ Simulation simulate(const Stock& stock, const SimulationSetup& setup) {
         }
         double r = sr.recruits(ssb);
         if (sigma_r > 0) {
-            r *= random.lognormal(-sigma_r * sigma_r / 2, sigma_r);
+            // The same AR(1) deviations the projections draw, so a simulated history and a
+            // projection of it share the runs of good and bad years.
+            double innovation = random.normal(0, sigma_r);
+            deviation =
+                t == 0 ? innovation : rho * deviation + std::sqrt(1 - rho * rho) * innovation;
+            r *= std::exp(deviation - sigma_r * sigma_r / 2);
         }
         next[0] = r;
         n = std::move(next);

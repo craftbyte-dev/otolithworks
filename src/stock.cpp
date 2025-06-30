@@ -146,6 +146,11 @@ Stock load_stock(const Ini& ini) {
     if (const auto* r = ini.section("recruitment")) {
         auto model = parse_recruitment(Ini::text(*r, "model").value_or("beverton-holt"));
         st.recruitment_sigma = Ini::number(*r, "sigma").value_or(0);
+        st.recruitment_rho = Ini::number(*r, "rho").value_or(0);
+        if (st.recruitment_sigma < 0 || !(st.recruitment_rho > -1 && st.recruitment_rho < 1)) {
+            throw InputError("[recruitment] sigma cannot be negative and rho lies between -1 and 1",
+                             r->line);
+        }
         auto h = Ini::number(*r, "steepness");
         auto r0 = Ini::number(*r, "r0");
         if (h || r0) {

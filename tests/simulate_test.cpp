@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -119,4 +120,32 @@ TEST_CASE("an operating model needs its pieces", "[simulate]") {
     auto negative = setup();
     negative.f[4] = -0.1;
     CHECK_THROWS_AS(ow::simulate(stock(0.3), negative), ow::InputError);
+}
+
+TEST_CASE("simulated recruitment carries the stock's autocorrelation", "[simulate]") {
+    auto lag_one = [](double rho) {
+        auto st = stock(0.6);
+        st.recruitment_rho = rho;
+        auto s = setup();
+        s.f.assign(300, 0.3);
+        auto sim = ow::simulate(st, s);
+        std::vector<double> logs;
+        for (int y = sim.numbers.first_year() + 1; y <= sim.numbers.last_year(); ++y) {
+            logs.push_back(std::log(sim.numbers.at(y, 1)));
+        }
+        double mean = 0;
+        for (double v : logs) {
+            mean += v / static_cast<double>(logs.size());
+        }
+        double num = 0;
+        double den = 0;
+        for (std::size_t i = 0; i < logs.size(); ++i) {
+            den += (logs[i] - mean) * (logs[i] - mean);
+            if (i > 0) {
+                num += (logs[i] - mean) * (logs[i - 1] - mean);
+            }
+        }
+        return num / den;
+    };
+    CHECK(lag_one(0.7) > lag_one(0) + 0.3);
 }

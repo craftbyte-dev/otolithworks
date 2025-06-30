@@ -127,6 +127,9 @@ std::vector<ProjectedYear> project(const ProjectionSetup& p, const HarvestRule& 
     if (p.years < 1) {
         throw InputError("a projection needs at least one year");
     }
+    if (!(p.recruitment_rho > -1 && p.recruitment_rho < 1)) {
+        throw InputError("the autocorrelation of recruitment lies between -1 and 1");
+    }
     if (p.recruitment_sigma > 0 && !random) {
         throw InputError("stochastic recruitment needs a random number generator");
     }
@@ -135,6 +138,7 @@ std::vector<ProjectedYear> project(const ProjectionSetup& p, const HarvestRule& 
     std::optional<double> last = p.last_catch;
     std::vector<ProjectedYear> out;
     int lag = std::max(1, s.first_age);
+    double deviation = 0;
     for (int t = 0; t < p.years; ++t) {
         ProjectedYear y;
         y.year = p.first_year + t;
@@ -185,8 +189,14 @@ std::vector<ProjectedYear> project(const ProjectionSetup& p, const HarvestRule& 
                                : 0;
         double r = p.recruitment.recruits(ssb_history[from]);
         if (p.recruitment_sigma > 0) {
+            // AR(1) deviations: each year carries rho of the last, with the innovation scaled
+            // so the deviations' own spread stays sigma.
             double sg = p.recruitment_sigma;
-            r *= random->lognormal(-sg * sg / 2, sg);
+            double rho = p.recruitment_rho;
+            double innovation = random->normal(0, sg);
+            deviation =
+                t == 0 ? innovation : rho * deviation + std::sqrt(1 - rho * rho) * innovation;
+            r *= std::exp(deviation - sg * sg / 2);
         }
         next[0] = r;
         n = std::move(next);
