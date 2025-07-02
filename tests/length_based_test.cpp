@@ -72,3 +72,16 @@ TEST_CASE("the length-converted catch curve finds Z", "[length-based]") {
     CHECK(light.z == Approx(0.4).epsilon(0.04));
     CHECK_THROWS_AS(ow::length_converted_catch_curve(sample(0.9), g, 52), ow::EstimateError);
 }
+
+TEST_CASE("the Powell-Wetherall plot gives Linf and Z over K", "[length-based]") {
+    auto f = sample(0.9);
+    auto p = ow::powell_wetherall(f, 20, 50);
+    CHECK(p.linf == Approx(60).epsilon(0.03));
+    CHECK(p.z_over_k == Approx(0.9 / 0.3).epsilon(0.06));
+    CHECK(p.line.slope < 0);
+    auto light = ow::powell_wetherall(sample(0.3), 20, 50);
+    CHECK(light.z_over_k < p.z_over_k);
+    CHECK_THROWS_AS(ow::powell_wetherall(f, 57, 50), ow::EstimateError);
+    // Asking for more fish above each cut-off than the catch holds leaves no points.
+    CHECK_THROWS_AS(ow::powell_wetherall(f, 20, 1e9), ow::EstimateError);
+}

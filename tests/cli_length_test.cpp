@@ -44,6 +44,7 @@ TEST_CASE("lbi reads indicators and Z from a length sample", "[cli]") {
     CHECK_THAT(r.out, ContainsSubstring("Lopt        45.0"));
     CHECK_THAT(r.out, ContainsSubstring("Pmega %"));
     CHECK_THAT(r.out, ContainsSubstring("length-converted curve      Z 0.9"));
+    CHECK_THAT(r.out, ContainsSubstring("Powell-Wetherall            Linf 6"));
     auto peak = run({"lbi", "--linf", "60", "--k", "0.3", "--m", "0.3", "--lmat", "30", "-"}, s);
     CHECK(peak.status == 0);
     CHECK_THAT(peak.out, ContainsSubstring("from lengths above"));

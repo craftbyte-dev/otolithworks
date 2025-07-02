@@ -108,4 +108,44 @@ CatchCurve length_converted_catch_curve(const LengthFrequency& f, const Growth& 
     return cc;
 }
 
+PowellWetherall powell_wetherall(const LengthFrequency& f, double from, double min_fish) {
+    const auto& c = f.classes();
+    std::vector<double> cut;
+    std::vector<double> excess;
+    for (int i = f.first(); i <= f.last(); ++i) {
+        double lower = c.lower(i);
+        if (lower < from) {
+            continue;
+        }
+        double n = 0;
+        double s = 0;
+        for (int j = i; j <= f.last(); ++j) {
+            n += f.at(j);
+            s += f.at(j) * c.mid(j);
+        }
+        if (n < min_fish) {
+            break;
+        }
+        cut.push_back(lower);
+        excess.push_back(s / n - lower);
+    }
+    if (cut.size() < 3) {
+        throw EstimateError(
+            "the Powell-Wetherall plot needs three or more cut-off lengths with fish "
+            "above them");
+    }
+    PowellWetherall p;
+    p.line = fit_line(cut, excess);
+    double a = p.line.intercept;
+    double b = p.line.slope;
+    if (!(b < 0 && b > -1)) {
+        throw EstimateError(
+            "the Powell-Wetherall slope is not between -1 and 0, so the lengths "
+            "do not show growth slowing toward Linf");
+    }
+    p.linf = -a / b;
+    p.z_over_k = -(1 + b) / b;
+    return p;
+}
+
 }  // namespace ow

@@ -3,6 +3,7 @@
 #include "otolithworks/catch_curve.hpp"
 #include "otolithworks/growth.hpp"
 #include "otolithworks/length_frequency.hpp"
+#include "otolithworks/regression.hpp"
 
 /// Assessment from the lengths in the catch alone, for stocks with no ages and no index.
 namespace ow {
@@ -41,5 +42,20 @@ double beverton_holt_z(const LengthFrequency& catch_lengths, const Growth& growt
 /// which growth is too slow to age by).
 CatchCurve length_converted_catch_curve(const LengthFrequency& catch_lengths, const Growth& growth,
                                         double from, double to_share = 0.9);
+
+/// The Powell-Wetherall plot: for each cut-off length L' above full selection, the mean length
+/// of the fish above it, less L', against L'. Under von Bertalanffy growth and constant Z the
+/// points fall on a line whose intercept and slope give Linf and Z/K without any ages.
+struct PowellWetherall {
+    double linf = 0;
+    double z_over_k = 0;
+    Line line;
+};
+
+/// Uses the lower edges of the classes from `from` up to the last that leaves `min_fish` fish
+/// above it. Throws ow::EstimateError with fewer than three such cut-offs or a slope that does
+/// not fall.
+PowellWetherall powell_wetherall(const LengthFrequency& catch_lengths, double from,
+                                 double min_fish = 10);
 
 }  // namespace ow

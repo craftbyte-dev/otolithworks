@@ -232,6 +232,14 @@ int lbi_command(Args& args, Streams& io) {
         out << "  Beverton-Holt mean length   " << e.what() << '\n';
     }
     try {
+        auto pw = powell_wetherall(f, full);
+        out << "  Powell-Wetherall            Linf " << text::fixed(pw.linf, 1) << ", Z/K "
+            << text::fixed(pw.z_over_k, 2) << ", Z " << text::fixed(pw.z_over_k * *k, 3)
+            << " at the stock's K\n";
+    } catch (const EstimateError& e) {
+        out << "  Powell-Wetherall            " << e.what() << '\n';
+    }
+    try {
         auto cc = length_converted_catch_curve(f, g, full);
         out << "  length-converted curve      Z " << text::fixed(cc.z, 3) << ", F "
             << text::fixed(cc.z - *m, 3) << " (se " << text::fixed(cc.se_z, 3) << ")\n";
