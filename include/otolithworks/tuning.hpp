@@ -39,6 +39,11 @@ struct TuningOptions {
     double tolerance = 1e-7;
     /// Leave out index values of zero, whose logarithm does not exist, rather than refusing.
     bool skip_zeros = true;
+    /// Shrinkage of the final year's F toward the mean F of the same age over the
+    /// `shrink_years` before it, as XSA does: the mean counts as one more estimate with this
+    /// standard error on the log scale. Zero leaves the indices alone.
+    double shrink_se = 0;
+    int shrink_years = 5;
 };
 
 /// Tunes the analysis. Ages the indices do not cover take their terminal F from the mean of

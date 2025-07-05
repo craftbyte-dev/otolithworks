@@ -130,3 +130,37 @@ TEST_CASE("indices that cannot tune are refused", "[tuning]") {
     o.skip_zeros = true;
     CHECK(ow::tune(t.c, t.m, {zero}, o).converged);
 }
+
+TEST_CASE("shrinkage pulls the final F toward its recent mean", "[tuning]") {
+    auto t = simulate();
+    // A survey that badly overstates the final year makes the F it implies too low.
+    auto s = survey(t, 0.05);
+    for (int a = 1; a <= 4; ++a) {
+        s.values.at(2021, a) *= 3;
+    }
+    ow::TuningOptions plain;
+    auto loose = ow::tune(t.c, t.m, {s}, plain);
+    ow::TuningOptions firm;
+    firm.shrink_se = 0.2;
+    auto tight = ow::tune(t.c, t.m, {s}, firm);
+    double truth = t.f.at(2021, 3);
+    CHECK(loose.terminal_f[2] < truth);
+    CHECK(std::fabs(tight.terminal_f[2] - truth) < std::fabs(loose.terminal_f[2] - truth));
+    ow::TuningOptions none;
+    none.shrink_se = 0;
+    CHECK(ow::tune(t.c, t.m, {s}, none).terminal_f[2] == Approx(loose.terminal_f[2]));
+}
+
+TEST_CASE("a firm shrinkage lands on the recent mean F", "[tuning]") {
+    auto t = simulate();
+    ow::TuningOptions o;
+    o.shrink_se = 0.001;
+    o.shrink_years = 4;
+    auto tuned = ow::tune(t.c, t.m, {survey(t, 0.1)}, o);
+    double logs = 0;
+    for (int y = 2017; y <= 2020; ++y) {
+        logs += std::log(tuned.vpa.f.at(y, 2)) / 4;
+    }
+    CHECK(tuned.terminal_f[1] == Approx(std::exp(logs)).epsilon(0.01));
+    CHECK(tuned.converged);
+}

@@ -31,6 +31,28 @@ double f_from_n(double c, double n, double m) {
     return baranov::f_for_catch(c, n, m);
 }
 
+/// The index F pulled toward the recent mean F at the same age, each weighted by the inverse
+/// of its variance on the log scale.
+double shrunk(double f, double index_weight, const Vpa& v, int age, const TuningOptions& o) {
+    int last = v.f.last_year();
+    int first = std::max(v.f.first_year(), last - o.shrink_years);
+    double logs = 0;
+    int n = 0;
+    for (int y = first; y < last; ++y) {
+        double fy = v.f.at(y, age);
+        if (fy > 0) {
+            logs += std::log(fy);
+            ++n;
+        }
+    }
+    if (n == 0) {
+        return f;
+    }
+    double mean = logs / n;
+    double w = 1 / (o.shrink_se * o.shrink_se);
+    return std::exp((index_weight * std::log(f) + w * mean) / (index_weight + w));
+}
+
 }  // namespace
 
 TunedVpa tune(const AgeMatrix& catches, const AgeMatrix& m,
@@ -133,6 +155,9 @@ TunedVpa tune(const AgeMatrix& catches, const AgeMatrix& m,
             }
             if (weights > 0) {
                 double f = f_from_n(catches.at(yn, a), std::exp(sum / weights), m.at(yn, a));
+                if (o.shrink_se > 0 && std::isfinite(f)) {
+                    f = shrunk(f, weights, t.vpa, a, o);
+                }
                 // Damp the step by taking the geometric mean with the last F: the iteration can
                 // otherwise swing back and forth on an age with few fish left in the catch.
                 if (std::isfinite(f)) {

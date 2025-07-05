@@ -286,6 +286,8 @@ constexpr std::array<Command, 24> commands{{
      "  --weights FILE       stock weights by year and age\n"
      "  --maturity FILE      maturity by year and age\n"
      "  --pope               use Pope's approximation\n"
+     "  --shrink SE          shrink the final year's F toward its mean of the five years\n"
+     "                       before, counted as an estimate with this log standard error\n"
      "  --landings FILE      reported landings by year in tonnes, for a sum of products check\n"
      "  --sop-correct        scale each year's catch at age to the landings reported\n"
      "  --matrices           also print the numbers and F at age\n"

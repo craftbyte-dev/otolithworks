@@ -148,6 +148,14 @@ TEST_CASE("the whiting catch is checked against its landings", "[examples]") {
         run({"vpa", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
              "--landings", landings, "--sop-correct", example("north-shoal-whiting/catch.csv")});
     CHECK_THAT(fixed.out, ContainsSubstring("catches corrected to match"));
+    auto shrunk =
+        run({"vpa", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+             "--shrink", "0.5", example("north-shoal-whiting/catch.csv")});
+    CHECK(shrunk.status == 0);
+    CHECK_THAT(shrunk.out, ContainsSubstring("shrunk toward its mean of the 5 years before"));
+    CHECK(run({"vpa", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+               "--shrink", "-1", example("north-shoal-whiting/catch.csv")})
+              .status == 2);
     CHECK(run({"vpa", "--stock", whiting, "--terminal-f", "0.5", "--sop-correct",
                example("north-shoal-whiting/catch.csv")})
               .status == 2);

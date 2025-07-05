@@ -109,6 +109,7 @@ struct VpaInputs {
     bool pope = false;
     std::optional<std::string> landings;
     bool sop_correct = false;
+    double shrink = 0;
 };
 
 VpaInputs take_vpa_inputs(Args& args) {
@@ -128,6 +129,10 @@ VpaInputs take_vpa_inputs(Args& args) {
     in.pope = args.flag("pope");
     in.landings = args.option("landings");
     in.sop_correct = args.flag("sop-correct");
+    in.shrink = args.number("shrink").value_or(0);
+    if (in.shrink < 0) {
+        throw UsageError("--shrink is a standard error and cannot be negative");
+    }
     if (in.sop_correct && !in.landings) {
         throw UsageError("--sop-correct needs the reported --landings");
     }
@@ -182,6 +187,7 @@ VpaRun run_vpa(const VpaInputs& in, const std::string& catch_path, std::ostream&
     }
     r.indices = in.indices;
     r.options.vpa.pope = in.pope;
+    r.options.shrink_se = in.shrink;
     if (in.terminal) {
         for (double sel : s.selectivity) {
             r.options.vpa.terminal_f.push_back(std::max(*in.terminal * sel, 1e-4));
@@ -238,6 +244,7 @@ int vpa_command(Args& args, Streams& io) {
         j.key("fbar").numbers(fbar).key("catch").numbers(landed);
         if (tuned) {
             j.key("iterations").value(tuned->iterations).key("converged").value(tuned->converged);
+            j.key("shrinkage_se").value(inputs.shrink);
             j.key("log_q").begin_object();
             for (std::size_t i = 0; i < indices.size(); ++i) {
                 j.key(indices[i].name).numbers(tuned->log_q[i]);
@@ -270,6 +277,11 @@ int vpa_command(Args& args, Streams& io) {
         out << "  tuned to " << indices.size() << (indices.size() == 1 ? " index" : " indices")
             << " in " << tuned->iterations << " iterations"
             << (tuned->converged ? "" : ", without converging") << '\n';
+        if (inputs.shrink > 0) {
+            out << "  final year's F shrunk toward its mean of the " << o.shrink_years
+                << " years before, with a log standard error of " << text::format(inputs.shrink, 2)
+                << '\n';
+        }
     }
     out << "  numbers in " << units::to_string(st.count) << ", biomass in tonnes\n\n";
     t.print(out);
