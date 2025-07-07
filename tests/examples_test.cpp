@@ -175,3 +175,25 @@ TEST_CASE("forecast tabulates the whiting's catch options", "[examples]") {
                "--recent", "40", example("north-shoal-whiting/catch.csv")})
               .status == 2);
 }
+
+TEST_CASE("the production fit states the stock's status", "[examples]") {
+    auto r = run({"production", example("fisheries/production.csv")});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("in 2024 B/Bmsy "));
+    CHECK_THAT(r.out, ContainsSubstring(": the stock is "));
+    auto json = run({"production", "--json", example("fisheries/production.csv")});
+    CHECK(json.status == 0);
+    CHECK_THAT(json.out, ContainsSubstring("\"b_over_bmsy\": ["));
+    CHECK_THAT(json.out, ContainsSubstring("\"status\": \""));
+    CHECK_THAT(json.out, ContainsSubstring("\"years\": [1990, 1991"));
+    auto ahead = run(
+        {"production", "--project", "5", "--catch", "9000", example("fisheries/production.csv")});
+    CHECK(ahead.status == 0);
+    CHECK_THAT(ahead.out, ContainsSubstring("projected at a catch of 9000 a year"));
+    CHECK_THAT(ahead.out, ContainsSubstring("2029"));
+    auto greedy = run(
+        {"production", "--project", "20", "--catch", "40000", example("fisheries/production.csv")});
+    CHECK_THAT(greedy.out, ContainsSubstring("more than the stock can yield"));
+    CHECK(run({"production", "--catch", "100", example("fisheries/production.csv")}).status == 2);
+    CHECK(run({"production", "--project", "2.5", example("fisheries/production.csv")}).status == 2);
+}

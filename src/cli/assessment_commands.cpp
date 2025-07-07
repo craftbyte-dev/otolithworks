@@ -339,6 +339,15 @@ int vpa_command(Args& args, Streams& io) {
 
 int production_command(Args& args, Streams& io) {
     ProductionOptions o;
+    bool json = args.flag("json");
+    auto ahead = args.number("project");
+    auto future_catch = args.number("catch");
+    if (ahead && (*ahead < 1 || *ahead != std::floor(*ahead))) {
+        throw UsageError("--project takes a whole number of years");
+    }
+    if (future_catch && !ahead) {
+        throw UsageError("--catch is the catch of the years --project looks ahead");
+    }
     o.model = parse_production(args.option("model").value_or("schaefer"));
     if (auto shape = args.number("shape")) {
         if (o.model != Production::pella_tomlinson) {
@@ -375,6 +384,26 @@ int production_command(Args& args, Streams& io) {
     auto fit = fit_production(catches, index, o);
     int parameters = 2 + (o.depletion ? 0 : 1);
     auto& out = io.out;
+    auto b_ratio = fit.b_ratio();
+    auto f_ratio = fit.f_ratio(catches);
+    // The Kobe quadrant of the final year, against Bmsy and Fmsy.
+    bool overfished = b_ratio.back() < 1;
+    bool overfishing = f_ratio.back() > 1;
+    std::string kobe = overfished ? (overfishing ? "overfished and overfishing" : "overfished")
+                                  : (overfishing ? "overfishing" : "healthy");
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("model").value(to_string(o.model));
+        j.key("r").value(fit.model.r).key("k").value(fit.model.k).key("q").value(fit.q);
+        j.key("depletion").value(fit.depletion).key("msy").value(fit.model.msy());
+        j.key("bmsy").value(fit.model.b_msy()).key("fmsy").value(fit.model.f_msy());
+        j.key("sigma").value(fit.sigma).key("aic").value(fit.aic(parameters));
+        std::vector<double> yrs(years.begin(), years.end());
+        j.key("years").numbers(yrs).key("biomass").numbers(fit.biomass);
+        j.key("b_over_bmsy").numbers(b_ratio).key("f_over_fmsy").numbers(f_ratio);
+        j.key("status").value(kobe).end_object().finish();
+        return 0;
+    }
     out << to_string(o.model) << " production model fitted to " << fit.n << " years of index, "
         << years.front() << " to " << years.back() << "\n\n";
     Table t;
@@ -406,8 +435,8 @@ int production_command(Args& args, Streams& io) {
         .column("index")
         .column("fitted")
         .column("residual");
-    auto b = fit.b_ratio();
-    auto f = fit.f_ratio(catches);
+    const auto& b = b_ratio;
+    const auto& f = f_ratio;
     for (std::size_t i = 0; i < years.size(); ++i) {
         bool seen = !std::isnan(index[i]);
         y.row({std::to_string(years[i]), text::format(catches[i], 1),
@@ -416,9 +445,31 @@ int production_command(Args& args, Streams& io) {
                seen ? text::fixed(fit.residuals[i], 3) : ""});
     }
     y.print(out);
-    out << "\n  next year's biomass " << text::fixed(fit.biomass.back(), 0)
-        << ", replacement yield " << text::fixed(fit.model.replacement_yield(fit.biomass.back()), 0)
-        << '\n';
+    out << "\n  in " << years.back() << " B/Bmsy " << text::fixed(b.back(), 2) << " and F/Fmsy "
+        << text::fixed(f.back(), 2) << ": the stock is " << kobe << '\n';
+    out << "  next year's biomass " << text::fixed(fit.biomass.back(), 0) << ", replacement yield "
+        << text::fixed(fit.model.replacement_yield(fit.biomass.back()), 0) << '\n';
+    if (ahead) {
+        int n = static_cast<int>(*ahead);
+        double c = future_catch.value_or(catches.back());
+        std::vector<double> plan(static_cast<std::size_t>(n), c);
+        int crashed = 0;
+        auto path = fit.model.project(fit.biomass.back(), plan, &crashed);
+        out << "\nprojected at a catch of " << text::format(c, 1) << " a year\n";
+        Table p;
+        p.column("year", Table::Align::left).column("biomass").column("B/Bmsy").column("F/Fmsy");
+        for (int i = 0; i < n; ++i) {
+            double bi = path[static_cast<std::size_t>(i)];
+            p.row({std::to_string(years.back() + 1 + i), text::fixed(bi, 0),
+                   text::fixed(bi / fit.model.b_msy(), 2),
+                   text::fixed(c / bi / fit.model.f_msy(), 2)});
+        }
+        p.print(out);
+        if (crashed > 0) {
+            out << "  the catch is more than the stock can yield in " << crashed
+                << " of the years\n";
+        }
+    }
     return 0;
 }
 

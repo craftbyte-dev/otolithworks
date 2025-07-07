@@ -200,7 +200,10 @@ constexpr std::array<Command, 24> commands{{
      "  --model NAME        schaefer (the default), fox or pella-tomlinson\n"
      "  --shape P           the pella-tomlinson shape; 1 is the Schaefer curve\n"
      "  --depletion D       the first year's biomass as a share of K; 1 by default, or free\n"
-     "                      to estimate it\n",
+     "                      to estimate it\n"
+     "  --json              write the fit, the series and the status as JSON\n"
+     "  --project N         project the biomass N years ahead from the fit\n"
+     "  --catch C           the catch of each projected year; the last year's by default\n",
      production_command},
     {"project", "project the stock under a harvest control rule",
      "otolithworks project --stock STOCK (--numbers FILE | --from-f F) --rule NAME [OPTIONS]",
