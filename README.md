@@ -19,6 +19,7 @@ otolithworks mortality --stock examples/north-shoal-whiting/whiting.ini --temper
 otolithworks catchcurve --m 0.25 examples/north-shoal-whiting/catch-2024.csv
 otolithworks lbi --stock examples/north-shoal-whiting/whiting.ini examples/north-shoal-whiting/market-lengths.csv
 otolithworks ypr examples/north-shoal-whiting/whiting.ini
+otolithworks check examples/north-shoal-whiting/whiting.ini
 otolithworks sr examples/north-shoal-whiting/recruitment.csv
 otolithworks msy examples/north-shoal-whiting/whiting.ini
 otolithworks vpa --stock examples/north-shoal-whiting/whiting.ini --index examples/north-shoal-whiting/survey.csv@0.6 --retro 5 examples/north-shoal-whiting/catch.csv
@@ -35,7 +36,7 @@ otolithworks project --stock examples/north-shoal-whiting/whiting.ini --from-f 0
 
 `otolithworks help` lists every command, `otolithworks COMMAND --help` its
 options and `otolithworks help files` the sheets and stock file each reads.
-Commands exit 0 when they ran, 1 when an input cannot be read or cannot
+Commands exit 0 when they ran, 3 when a check warns, 1 when an input cannot be read or cannot
 support the estimate (with the file line where there is one) and 2 for a
 command line that cannot be run.
 

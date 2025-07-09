@@ -8,12 +8,16 @@
 #include "commands.hpp"
 #include "otolithworks/equilibrium.hpp"
 #include "otolithworks/error.hpp"
+#include "otolithworks/growth.hpp"
 #include "otolithworks/json.hpp"
+#include "otolithworks/length_based.hpp"
+#include "otolithworks/natural_mortality.hpp"
 #include "otolithworks/per_recruit.hpp"
 #include "otolithworks/recruitment.hpp"
 #include "otolithworks/stock.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
+#include "otolithworks/units.hpp"
 
 namespace ow::cli {
 
@@ -237,6 +241,78 @@ int msy_command(Args& args, Streams& io) {
     }
     e.print(out);
     return 0;
+}
+
+int check_command(Args& args, Streams& io) {
+    auto files = args.finish(1, 1);
+    auto st = read_stock(files[0]);
+    auto& out = io.out;
+    const auto& b = st.biology;
+    const auto& s = st.schedule;
+    out << "Stock file " << files[0] << ": " << st.name << ", ages " << s.first_age << " to "
+        << s.last_age() << (s.plus_group ? "+" : "") << "\n";
+    out << "  lengths in " << units::to_string(st.length_unit) << ", weights in "
+        << units::to_string(st.weight_unit) << ", numbers in " << units::to_string(st.count)
+        << "\n\n";
+    print_schedule(s, out);
+    double mk = b.m / b.growth.k;
+    std::vector<std::string> warnings;
+    for (const auto& u : st.unused) {
+        warnings.push_back(u + " is not a setting otolithworks reads");
+    }
+    out << "\n  M/K " << text::fixed(mk, 2);
+    if (b.growth.model == GrowthModel::von_bertalanffy) {
+        out << ", Lopt " << text::fixed(optimum_length(b.growth.linf, mk), 1) << ", longevity "
+            << text::fixed(longevity(b.growth), 1) << " years";
+        out << ", phi' " << text::fixed(growth_performance(st.linf_cm(), b.growth.k), 2);
+    }
+    out << '\n';
+    if (mk < 0.5 || mk > 3) {
+        warnings.push_back("M/K of " + text::fixed(mk, 2) +
+                           " lies outside the 0.5 to 3 most teleosts show; check M and K");
+    }
+    double l50 = b.maturity.x50();
+    if (std::isfinite(l50) && l50 >= b.growth.linf) {
+        warnings.push_back("fish mature at " + text::format(l50, 1) + ", at or beyond Linf");
+    }
+    double s50 = b.selectivity.x50();
+    if (std::isfinite(l50) && std::isfinite(s50) && s50 < l50) {
+        warnings.push_back("half the fish are caught by " + text::format(s50, 1) +
+                           ", before half of them mature at " + text::format(l50, 1));
+    }
+    if (st.max_age) {
+        LifeHistory life;
+        life.max_age = st.max_age;
+        double then = then_max_age(*st.max_age);
+        out << "  M from the maximum age by Then et al. " << text::fixed(then, 3) << '\n';
+        if (std::fabs(b.m - then) > 0.5 * then) {
+            warnings.push_back("M of " + text::fixed(b.m, 3) + " is far from the " +
+                               text::fixed(then, 3) + " the maximum age suggests");
+        }
+    }
+    double phi0 = per_recruit(s, 0).ssb;
+    out << "  unfished spawning stock per recruit " << text::fixed(phi0, 1) << '\n';
+    if (st.recruitment) {
+        auto e = equilibrium(s, *st.recruitment, 0);
+        out << "  unfished recruitment " << text::fixed(e.recruits, 0) << " and SSB "
+            << text::fixed(st.tonnes(e.ssb), 0) << " t";
+        if (st.recruitment->model == Recruitment::beverton_holt && e.recruits > 0) {
+            out << ", steepness " << text::fixed(st.recruitment->steepness(phi0), 3);
+        }
+        out << '\n';
+        if (e.recruits <= 0) {
+            warnings.push_back("the recruitment relation cannot sustain the stock even unfished");
+        }
+    }
+    if (warnings.empty()) {
+        out << "\n  no problems found\n";
+        return 0;
+    }
+    out << '\n';
+    for (const auto& w : warnings) {
+        out << "  warning: " << w << '\n';
+    }
+    return 3;
 }
 
 }  // namespace ow::cli

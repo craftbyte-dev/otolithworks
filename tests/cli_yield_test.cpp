@@ -136,3 +136,25 @@ TEST_CASE("simulate writes data an assessment can read back", "[cli]") {
     std::filesystem::remove_all(dir);
     std::filesystem::remove(stock);
 }
+
+TEST_CASE("check looks over a stock file", "[cli]") {
+    auto good = scratch("check-good.ini", std::string(whiting_stock) +
+                                              "[recruitment]\nsteepness = 0.75\nr0 = 50000\n");
+    auto r = run({"check", good});
+    CHECK(r.status == 0);
+    CHECK_THAT(r.out, ContainsSubstring("North Shoal whiting, ages 1 to 10+"));
+    CHECK_THAT(r.out, ContainsSubstring("M/K 0.67"));
+    CHECK_THAT(r.out, ContainsSubstring("steepness 0.750"));
+    CHECK_THAT(r.out, ContainsSubstring("no problems found"));
+    std::string odd = whiting_stock;
+    odd.replace(odd.find("k = 0.3"), 7, "k = 0.05");
+    odd.replace(odd.find("[selectivity]\nl50 = 25"), 22, "[selectivity]\nl50 = 15");
+    auto bad = scratch("check-bad.ini", odd + "[mortality extra]\nmax_age = 3\n");
+    auto w = run({"check", bad});
+    CHECK(w.status == 3);
+    CHECK_THAT(w.out, ContainsSubstring("before half of them mature"));
+    CHECK_THAT(w.out, ContainsSubstring("lies outside the 0.5 to 3"));
+    CHECK_THAT(w.out, ContainsSubstring("is not a setting otolithworks reads"));
+    std::filesystem::remove(good);
+    std::filesystem::remove(bad);
+}
