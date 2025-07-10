@@ -195,6 +195,7 @@ constexpr std::array<Command, 25> commands{{
      "bias table of the second reader against the first, and Bowker's and Evans and Hoenig's\n"
      "tests of symmetry. Otoliths a reader left blank are left out.\n\n"
      "  --readers COL,COL   the reader columns; those starting with reader by default\n"
+     "  --by-age            also print agreement and CV for the otoliths of each mean age\n"
      "  --error-matrix      also print how often the second reader reads each age of the\n"
      "                      first, taken as the reference, as each age\n",
      precision_command},

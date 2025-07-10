@@ -43,6 +43,7 @@ std::vector<std::size_t> columns_like(const Sheet& sheet, const std::optional<st
 int precision_command(Args& args, Streams& io) {
     auto named = args.option("readers");
     bool matrix = args.flag("error-matrix");
+    bool by_age = args.flag("by-age");
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
     auto cols = columns_like(sheet, named, "reader");
@@ -70,6 +71,17 @@ int precision_command(Args& args, Streams& io) {
     out << "  within one year   " << text::fixed(100 * p.within_one, 1) << "%\n";
     out << "  APE               " << text::fixed(p.ape, 2) << "%\n";
     out << "  CV                " << text::fixed(p.cv, 2) << "%\n";
+    out << "  Chang's D         " << text::fixed(chang_d(p, cols.size()), 2) << "%\n";
+    if (by_age) {
+        out << "\nprecision by mean age\n";
+        Table a;
+        a.column("age").column("otoliths").column("exact").column("CV");
+        for (const auto& row : precision_by_age(readings)) {
+            a.row({std::to_string(row.age), std::to_string(row.fish),
+                   text::fixed(100 * row.exact, 1) + "%", text::fixed(row.cv, 1) + "%"});
+        }
+        a.print(out);
+    }
     std::vector<int> one;
     std::vector<int> two;
     for (const auto& f : readings) {

@@ -1,5 +1,6 @@
 #include "otolithworks/age_reading.hpp"
 
+#include <cmath>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -136,4 +137,33 @@ TEST_CASE("correcting an age composition undoes the misreading", "[age-reading]"
     blind.p = {{0.5, 0.5}, {0.5, 0.5}};
     std::vector<double> two{10, 10};
     CHECK_THROWS_AS(ow::correct_ages(blind, two), ow::EstimateError);
+}
+
+TEST_CASE("precision falls with age", "[age-reading]") {
+    ow::Readings r{{2, 2}, {2, 2}, {3, 3}, {2, 3}, {8, 8}, {8, 10}, {9, 7}, {8, 9}};
+    auto by = ow::precision_by_age(r);
+    REQUIRE(by.size() >= 3);
+    CHECK(by.front().age == 2);
+    CHECK(by.front().fish == 2);
+    CHECK(by.front().exact == 1);
+    CHECK(by.front().cv == 0);
+    CHECK(by.back().age >= 8);
+    CHECK(by.back().cv > 0);
+    auto p = ow::precision(r);
+    CHECK(ow::chang_d(p, 2) == Approx(p.cv / std::sqrt(2.0)));
+    CHECK_THROWS_AS(ow::chang_d(p, 1), ow::EstimateError);
+    CHECK_THROWS_AS(ow::precision_by_age({}), ow::EstimateError);
+}
+
+TEST_CASE("three readers grouped by their mean age", "[age-reading]") {
+    ow::Readings r{{4, 4, 4}, {4, 5, 4}, {4, 4, 3}, {11, 13, 12}, {12, 12, 12}};
+    auto by = ow::precision_by_age(r);
+    REQUIRE(by.size() == 2);
+    CHECK(by[0].age == 4);
+    CHECK(by[0].fish == 3);
+    CHECK(by[0].exact == Approx(1.0 / 3));
+    CHECK(by[1].age == 12);
+    CHECK(by[1].exact == Approx(0.5));
+    auto p = ow::precision(r);
+    CHECK(ow::chang_d(p, 3) < p.cv);
 }

@@ -68,6 +68,33 @@ Precision precision(const Readings& ages) {
     return p;
 }
 
+std::vector<AgePrecision> precision_by_age(const Readings& ages) {
+    // Check the readings once, as precision() does, before grouping them.
+    (void)precision(ages);
+    std::map<int, Readings> by;
+    for (const auto& fish : ages) {
+        double mean = 0;
+        for (int a : fish) {
+            mean += a;
+        }
+        mean /= static_cast<double>(fish.size());
+        by[static_cast<int>(std::lround(mean))].push_back(fish);
+    }
+    std::vector<AgePrecision> out;
+    for (const auto& [age, fish] : by) {
+        auto p = precision(fish);
+        out.push_back({age, fish.size(), p.exact, p.cv});
+    }
+    return out;
+}
+
+double chang_d(const Precision& p, std::size_t readers) {
+    if (readers < 2) {
+        throw EstimateError("Chang's D needs two or more readers");
+    }
+    return p.cv / std::sqrt(static_cast<double>(readers));
+}
+
 namespace {
 
 void check_pairs(std::span<const int> one, std::span<const int> two) {

@@ -27,6 +27,20 @@ struct Precision {
 /// readers differ in number between fish or an age is negative.
 Precision precision(const Readings& ages);
 
+/// Precision among the otoliths whose mean age rounds to each age, since readers usually agree
+/// less on old fish, whose outer annuli crowd together at the edge.
+struct AgePrecision {
+    int age = 0;
+    std::size_t fish = 0;
+    double exact = 0;
+    double cv = 0;
+};
+std::vector<AgePrecision> precision_by_age(const Readings& ages);
+
+/// Chang's index of precision D, the mean CV divided by the square root of the readers: the
+/// error of the mean age rather than of a single reading.
+double chang_d(const Precision& p, std::size_t readers);
+
 /// One row of an age bias table: the otoliths reader one put at `age`, and what reader two
 /// made of them.
 struct BiasRow {

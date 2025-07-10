@@ -66,6 +66,9 @@ TEST_CASE("the otolith, fishery and survey examples run", "[examples]") {
     auto precision = run({"precision", example("otoliths/readings.csv")});
     CHECK(precision.status == 0);
     CHECK_THAT(precision.out, ContainsSubstring("read by 2 readers"));
+    CHECK_THAT(precision.out, ContainsSubstring("Chang's D"));
+    auto by_age = run({"precision", "--by-age", example("otoliths/readings.csv")});
+    CHECK_THAT(by_age.out, ContainsSubstring("precision by mean age"));
     CHECK(run({"backcalc", example("otoliths/radii.csv")}).status == 0);
     auto cpue =
         run({"cpue", "--factors", "vessel,month", "--delta", example("fisheries/logbook.csv")});
