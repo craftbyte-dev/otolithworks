@@ -124,3 +124,29 @@ TEST_CASE("a stock caught only when old may have no Fmax", "[per-recruit]") {
     CHECK_THROWS_AS(ow::f_spr(s, 0.05, 0.5), ow::EstimateError);
     CHECK_THROWS_AS(ow::f_spr(s, 1.2), ow::InputError);
 }
+
+TEST_CASE("an isopleth of yield over F and length at first capture", "[per-recruit]") {
+    auto b = whiting();
+    std::vector<double> lengths{18, 24, 30, 36};
+    std::vector<double> fs{0.2, 0.5, 1.0, 2.0};
+    auto iso = ow::isopleth(b, lengths, fs);
+    REQUIRE(iso.yields.size() == 4);
+    REQUIRE(iso.yields[0].size() == 4);
+    // Small fish caught hard waste yield; letting them grow raises it.
+    CHECK(iso.yields[0][3] < iso.yields[2][3]);
+    auto [l, f] = iso.best();
+    CHECK(l >= 24);
+    CHECK(f > 0.2);
+    b.selectivity = ow::Ogive::from_points(25, 30);
+    auto s = ow::schedule(b);
+    CHECK(iso.yields[1][1] == Approx(ow::per_recruit(ow::schedule([&] {
+                                                         auto c = b;
+                                                         c.selectivity =
+                                                             ow::Ogive::from_points(24, 29);
+                                                         return c;
+                                                     }()),
+                                                     0.5)
+                                         .yield));
+    CHECK(s.size() == 12);
+    CHECK_THROWS_AS(ow::isopleth(b, {}, fs), ow::InputError);
+}

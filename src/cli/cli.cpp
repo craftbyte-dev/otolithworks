@@ -314,6 +314,8 @@ constexpr std::array<Command, 25> commands{{
      "  --fmax F      the highest F of the table; 2\n"
      "  --step S      the step between rows; 0.1\n"
      "  --schedule    also print the weights, maturity, selectivity and M at age\n"
+     "  --isopleth    print yield per recruit over F and the length at first capture instead,\n"
+     "                keeping the selectivity's spread, to compare meshes\n"
      "  --json        write the curve and the reference points as JSON\n"
      "  --csv         write the per recruit table as comma separated values\n",
      ypr_command},

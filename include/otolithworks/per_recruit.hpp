@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "otolithworks/growth.hpp"
@@ -79,5 +80,19 @@ double f_01(const AgeSchedule& s, double f_cap = 5);
 /// The F that leaves spawning biomass per recruit at `target` of its unfished level, such as
 /// 0.4 for F40%. Throws ow::EstimateError when no F up to `f_cap` brings it that low.
 double f_spr(const AgeSchedule& s, double target, double f_cap = 5);
+
+/// Yield per recruit over F and the length at first capture, the classic chart for choosing
+/// a mesh: `yields[i][j]` is the yield at `lengths[i]` (the selectivity's 50% length, its
+/// spread kept) and `fs[j]`.
+struct Isopleth {
+    std::vector<double> lengths;
+    std::vector<double> fs;
+    std::vector<std::vector<double>> yields;
+
+    /// The length and F of the largest yield on the grid.
+    std::pair<double, double> best() const;
+};
+
+Isopleth isopleth(const Biology& b, std::span<const double> lengths, std::span<const double> fs);
 
 }  // namespace ow

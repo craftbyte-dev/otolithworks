@@ -155,4 +155,42 @@ double f_spr(const AgeSchedule& s, double target, double f_cap) {
     return optimize::brent_root(gap, 0, f_cap, 1e-10);
 }
 
+std::pair<double, double> Isopleth::best() const {
+    double top = -1;
+    std::pair<double, double> at{0, 0};
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        for (std::size_t j = 0; j < fs.size(); ++j) {
+            if (yields[i][j] > top) {
+                top = yields[i][j];
+                at = {lengths[i], fs[j]};
+            }
+        }
+    }
+    return at;
+}
+
+Isopleth isopleth(const Biology& b, std::span<const double> lengths, std::span<const double> fs) {
+    if (lengths.empty() || fs.empty()) {
+        throw InputError("an isopleth needs lengths and Fs to range over");
+    }
+    double spread = b.selectivity.x95() - b.selectivity.x50();
+    if (!(spread > 0)) {
+        spread = 0.1 * b.growth.linf;
+    }
+    Isopleth out;
+    out.lengths.assign(lengths.begin(), lengths.end());
+    out.fs.assign(fs.begin(), fs.end());
+    for (double l : lengths) {
+        Biology shifted = b;
+        shifted.selectivity = Ogive::from_points(l, l + spread);
+        auto s = schedule(shifted);
+        std::vector<double> row;
+        for (double f : fs) {
+            row.push_back(per_recruit(s, f).yield);
+        }
+        out.yields.push_back(std::move(row));
+    }
+    return out;
+}
+
 }  // namespace ow

@@ -41,6 +41,38 @@ void print_schedule(const AgeSchedule& s, std::ostream& out) {
     t.print(out);
 }
 
+int print_isopleth(const Stock& st, double top, std::ostream& out) {
+    double linf = st.biology.growth.linf;
+    std::vector<double> lengths;
+    for (double share = 0.3; share <= 0.85 + 1e-9; share += 0.05) {
+        lengths.push_back(std::round(share * linf * 10) / 10);
+    }
+    std::vector<double> fs;
+    for (int i = 1; i <= 8; ++i) {
+        fs.push_back(top * i / 8);
+    }
+    auto iso = isopleth(st.biology, lengths, fs);
+    out << "Yield per recruit of " << st.name << " by length at first capture and F\n\n";
+    Table t;
+    t.column("L50 \\ F", Table::Align::left);
+    for (double f : fs) {
+        t.column(text::fixed(f, 2));
+    }
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        std::vector<std::string> row{text::fixed(lengths[i], 1)};
+        for (double y : iso.yields[i]) {
+            row.push_back(text::fixed(y, 1));
+        }
+        t.row(row);
+    }
+    t.print(out);
+    auto [l, f] = iso.best();
+    out << "\n  the most yield on the grid at L50 " << text::fixed(l, 1) << " and F "
+        << text::fixed(f, 2) << "; the stock is caught now at L50 "
+        << text::fixed(st.biology.selectivity.x50(), 1) << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int ypr_command(Args& args, Streams& io) {
@@ -49,6 +81,7 @@ int ypr_command(Args& args, Streams& io) {
     bool show = args.flag("schedule");
     bool csv = args.flag("csv");
     bool json = args.flag("json");
+    bool iso = args.flag("isopleth");
     auto files = args.finish(1, 1);
     if (!(top > 0) || !(step > 0)) {
         throw UsageError("--fmax and --step must be positive");
@@ -56,6 +89,9 @@ int ypr_command(Args& args, Streams& io) {
     auto st = read_stock(files[0]);
     auto& out = io.out;
     const auto& s = st.schedule;
+    if (iso) {
+        return print_isopleth(st, top, out);
+    }
     int steps = static_cast<int>(std::floor(top / step + 1e-9));
     std::vector<PerRecruit> curve;
     for (int i = 0; i <= steps; ++i) {

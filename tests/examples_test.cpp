@@ -31,6 +31,10 @@ TEST_CASE("the whiting assessment runs from its example files", "[examples]") {
     auto ypr = run({"ypr", whiting});
     CHECK(ypr.status == 0);
     CHECK_THAT(ypr.out, ContainsSubstring("F0.1"));
+    auto iso = run({"ypr", "--isopleth", whiting});
+    CHECK(iso.status == 0);
+    CHECK_THAT(iso.out, ContainsSubstring("by length at first capture and F"));
+    CHECK_THAT(iso.out, ContainsSubstring("the most yield on the grid at L50"));
     auto msy = run({"msy", whiting});
     CHECK(msy.status == 0);
     CHECK_THAT(msy.out, ContainsSubstring("steepness      0.780"));
