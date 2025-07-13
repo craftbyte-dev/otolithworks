@@ -16,6 +16,7 @@ option(OTOLITHWORKS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 include(cmake/Warnings.cmake)
 include(cmake/Coverage.cmake)
 include(cmake/Sanitizers.cmake)
+include(GNUInstallDirs)
 
 add_library(otolithworks_core
   src/age_length_key.cpp
@@ -67,7 +68,8 @@ configure_file(cmake/templates/version.hpp.in
   ${PROJECT_BINARY_DIR}/generated/otolithworks/version.hpp @ONLY)
 target_include_directories(otolithworks_core PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>)
+  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(otolithworks_core PUBLIC cxx_std_20)
 otolithworks_warnings(otolithworks_core)
 otolithworks_coverage(otolithworks_core)
@@ -97,6 +99,18 @@ target_link_libraries(otolithworks PRIVATE otolithworks::cli)
 otolithworks_warnings(otolithworks)
 otolithworks_coverage(otolithworks)
 otolithworks_sanitize(otolithworks)
+
+install(TARGETS otolithworks RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS otolithworks_core EXPORT otolithworksTargets
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/otolithworks DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES ${PROJECT_BINARY_DIR}/generated/otolithworks/version.hpp
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/otolithworks)
+install(EXPORT otolithworksTargets NAMESPACE otolithworks::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/otolithworks)
+install(FILES cmake/otolithworksConfig.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/otolithworks)
 
 if(OTOLITHWORKS_BUILD_TESTS)
   enable_testing()

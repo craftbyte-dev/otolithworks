@@ -106,6 +106,7 @@ int survey_command(Args& args, Streams& io) {
     }
     double q = args.number("q").value_or(1);
     bool delta = args.flag("delta");
+    bool csv = args.flag("csv");
     auto allocation = args.number("allocate");
     double level = level_of(args);
     auto files = args.finish(1, 1);
@@ -131,6 +132,18 @@ int survey_command(Args& args, Streams& io) {
     auto s = stratified_mean(tows, areas, delta);
     auto [lo, hi] = s.interval(level);
     auto& out = io.out;
+    if (csv) {
+        Table c;
+        c.column("stratum").column("area").column("tows").column("mean").column("variance");
+        for (const auto& st : s.strata) {
+            c.row({st.name, text::format(st.area, 3), std::to_string(st.tows),
+                   text::fixed(st.mean, 4), text::fixed(st.variance, 4)});
+        }
+        c.row({"all", "", std::to_string(tows.size()), text::fixed(s.mean, 4),
+               text::fixed(s.se * s.se, 4)});
+        c.print_csv(out);
+        return 0;
+    }
     out << "Stratified survey estimate from " << tows.size() << " tows in " << s.strata.size()
         << " strata" << (delta ? ", by Pennington's delta distribution" : "") << "\n\n";
     Table t;

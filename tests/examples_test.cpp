@@ -204,3 +204,15 @@ TEST_CASE("the production fit states the stock's status", "[examples]") {
     CHECK(run({"production", "--catch", "100", example("fisheries/production.csv")}).status == 2);
     CHECK(run({"production", "--project", "2.5", example("fisheries/production.csv")}).status == 2);
 }
+
+TEST_CASE("the age composition and survey come out as CSV", "[examples]") {
+    auto alk = run({"alk", "--csv", "--fill", example("north-shoal-whiting/fish.csv"),
+                    example("north-shoal-whiting/market-lengths.csv")});
+    CHECK(alk.status == 0);
+    CHECK(alk.out.rfind("age,numbers,proportion,se\n1,", 0) == 0);
+    auto survey = run({"survey", "--csv", "--strata", example("surveys/strata.csv"),
+                       example("surveys/tows.csv")});
+    CHECK(survey.status == 0);
+    CHECK(survey.out.rfind("stratum,area,tows,mean,variance\nbanks,1450,", 0) == 0);
+    CHECK(survey.out.find("\nall,,") != std::string::npos);
+}

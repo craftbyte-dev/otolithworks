@@ -122,6 +122,23 @@ jobs:
           $bin depletion --removal examples/surveys/removal.csv
           $bin help files
 
+  package:
+    name: install and use the package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: build and install
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 -DOTOLITHWORKS_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+          cmake --install build --prefix "$RUNNER_TEMP/otolithworks"
+      - name: build a project against it
+        run: |
+          cmake -S tests/package -B build/package -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/otolithworks"
+          cmake --build build/package
+          build/package/consumer
+          "$RUNNER_TEMP/otolithworks/bin/otolithworks" --version
+
   coverage:
     name: coverage
     runs-on: ubuntu-24.04

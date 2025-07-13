@@ -61,6 +61,7 @@ int alk_command(Args& args, Streams& io) {
     auto classes = classes_of(args);
     bool fill = args.flag("fill");
     bool show_key = args.flag("key");
+    bool csv = args.flag("csv");
     auto number_col = args.option("number");
     auto files = args.finish(2, 2);
     auto aged = load_sheet(files[0], io);
@@ -83,6 +84,17 @@ int alk_command(Args& args, Streams& io) {
     sample_lengths(sample, number_col, lengths, numbers);
     auto comp = key.apply(lengths, numbers, fill ? Gaps::nearest : Gaps::leave);
     auto& out = io.out;
+    if (csv) {
+        Table c;
+        c.column("age").column("numbers").column("proportion").column("se");
+        for (std::size_t i = 0; i < comp.numbers.size(); ++i) {
+            c.row({std::to_string(comp.min_age + static_cast<int>(i)),
+                   text::fixed(comp.numbers[i], 3), text::fixed(comp.proportions[i], 5),
+                   text::fixed(comp.se[i], 5)});
+        }
+        c.print_csv(out);
+        return 0;
+    }
     out << "Age-length key from " << al.size() << " aged fish in " << key.class_count()
         << " length classes of " << text::format(classes.width, 2) << "\n";
     if (show_key) {

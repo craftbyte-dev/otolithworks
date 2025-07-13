@@ -25,7 +25,8 @@ constexpr std::array<Command, 25> commands{{
      "  --start S      where the classes start; 0\n"
      "  --fill         age fish in classes without aged fish by the nearest class that has some\n"
      "  --key          print the key itself, the share of each age in each class\n"
-     "  --number COL   the column of numbers at length in LENGTHS\n",
+     "  --number COL   the column of numbers at length in LENGTHS\n"
+     "  --csv          write the age composition as comma separated values\n",
      alk_command},
     {"backcalc", "back-calculate length at each annulus",
      "otolithworks backcalc [--method NAME] [--hatch-length L --hatch-radius R] SHEET",
@@ -279,7 +280,9 @@ constexpr std::array<Command, 25> commands{{
      "  --delta         estimate each stratum by Pennington's delta distribution, for\n"
      "                  catches that are often zero and lognormal when not\n"
      "  --allocate N    share N tows among the strata\n"
-     "  --level P       the confidence level of the interval; 0.95\n",
+     "  --level P       the confidence level of the interval; 0.95\n"
+     "  --csv           write each stratum and the whole survey as comma separated values; the\n"
+     "                  whole survey's variance is that of its stratified mean\n",
      survey_command},
     {"vpa", "reconstruct the stock from its catch at age",
      "otolithworks vpa --stock STOCK (--terminal-f F | --index FILE[@TIMING] ...) [OPTIONS] "
