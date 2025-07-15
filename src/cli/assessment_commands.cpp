@@ -479,6 +479,7 @@ int status_command(Args& args, Streams& io) {
     auto basis_name = args.option("blim-from").value_or("hockey-stick");
     double sigma_b = args.number("sigma-b").value_or(0.2);
     double sigma_f = args.number("sigma-f").value_or(0.2);
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     auto& out = io.out;
     auto run = run_vpa(inputs, files[0], out);
@@ -524,6 +525,22 @@ int status_command(Args& args, Streams& io) {
     double f = run.fbar.back();
     auto now = status(rp, ssb, f);
     int year = run.catches.last_year();
+    double advice_f = rp.fmsy * std::min(1.0, ssb / rp.msy_btrigger);
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("stock").value(st.name);
+        j.key("year").value(year).key("recruitment").value(sr_basis);
+        j.key("blim_tonnes").value(st.tonnes(rp.blim)).key("blim_basis").value(basis);
+        j.key("bpa_tonnes").value(st.tonnes(rp.bpa));
+        j.key("msy_btrigger_tonnes").value(st.tonnes(rp.msy_btrigger));
+        j.key("flim").value(rp.flim).key("fpa").value(rp.fpa).key("fmsy").value(rp.fmsy);
+        j.key("fmsy_capped").value(rp.fmsy_capped);
+        j.key("ssb_tonnes").value(st.tonnes(ssb)).key("fbar").value(f);
+        j.key("status").value(now.kobe).key("below_blim").value(now.below_blim);
+        j.key("above_fpa").value(now.above_fpa).key("advice_f").value(advice_f);
+        j.end_object().finish();
+        return 0;
+    }
     out << "Status of " << st.name << " in " << year << ", from the VPA and " << sr_basis
         << " recruitment\n\n";
     Table t;
@@ -546,14 +563,14 @@ int status_command(Args& args, Streams& io) {
         << text::fixed(now.f_over_fmsy, 2) << " of Fmsy" << (now.above_fpa ? ", above Fpa" : "")
         << '\n';
     out << "  the stock is " << now.kobe << '\n';
-    double advice = rp.fmsy * std::min(1.0, ssb / rp.msy_btrigger);
-    out << "  the advice rule would set F at " << text::fixed(advice, 3) << '\n';
+    out << "  the advice rule would set F at " << text::fixed(advice_f, 3) << '\n';
     return 0;
 }
 
 int forecast_command(Args& args, Streams& io) {
     auto inputs = take_vpa_inputs(args);
     int recent = static_cast<int>(args.number("recent").value_or(3));
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     auto& out = io.out;
     auto run = run_vpa(inputs, files[0], out);
@@ -623,6 +640,23 @@ int forecast_command(Args& args, Streams& io) {
         named.push_back({"Fmsy", msy(fished, *st.recruitment).f_msy});
     }
     auto fc = short_term_forecast(p, {0, 0.5, 0.75, 1, 1.25, 1.5}, named);
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("stock").value(st.name);
+        j.key("assessment_year").value(last).key("f_status_quo").value(p.f_status_quo);
+        j.key("recruits").value(p.recruits);
+        j.key("intermediate_catch_tonnes").value(st.tonnes(fc.intermediate_catch));
+        j.key("ssb_advice_year_tonnes").value(st.tonnes(fc.ssb_advice_year));
+        j.key("options").begin_array();
+        for (const auto& o : fc.options) {
+            j.begin_object().key("basis").value(o.basis).key("f").value(o.f);
+            j.key("catch_tonnes").value(st.tonnes(o.catch_weight));
+            j.key("ssb_after_tonnes").value(st.tonnes(o.ssb_after));
+            j.key("ssb_change").value(o.ssb_change).end_object();
+        }
+        j.end_array().end_object().finish();
+        return 0;
+    }
     out << "Short-term forecast of " << st.name << " from the VPA to " << last << "\n";
     out << "  intermediate year " << last + 1 << " at status quo F "
         << text::fixed(p.f_status_quo, 3) << " (mean of " << recent << " years): catch "

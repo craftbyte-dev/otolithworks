@@ -241,16 +241,36 @@ int sr_command(Args& args, Streams& io) {
 
 int msy_command(Args& args, Streams& io) {
     double cap = args.number("fcap").value_or(3);
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     auto st = read_stock(files[0]);
     auto& out = io.out;
-    warn_unused(st, out);
     if (!st.recruitment) {
         throw InputError("the stock file has no [recruitment] section to find MSY with");
     }
     const auto& sr = *st.recruitment;
     auto m = msy(st.schedule, sr, cap);
     double phi0 = per_recruit(st.schedule, 0).ssb;
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object().key("generator").value(generator()).key("stock").value(st.name);
+        j.key("recruitment").value(to_string(sr.model)).key("fmsy").value(m.f_msy);
+        j.key("msy_tonnes").value(st.tonnes(m.msy)).key("bmsy_tonnes").value(st.tonnes(m.b_msy));
+        j.key("b0_tonnes").value(st.tonnes(m.b0));
+        j.key("spr_at_fmsy").value(per_recruit(st.schedule, m.f_msy).spr);
+        j.key("fcrash");
+        if (m.f_crash) {
+            j.value(*m.f_crash);
+        } else {
+            j.null();
+        }
+        if (sr.model == Recruitment::beverton_holt) {
+            j.key("steepness").value(sr.steepness(phi0));
+        }
+        j.end_object().finish();
+        return 0;
+    }
+    warn_unused(st, out);
     out << "Equilibrium yield of " << st.name << " with " << to_string(sr.model)
         << " recruitment\n\n";
     Table t;

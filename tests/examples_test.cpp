@@ -38,6 +38,10 @@ TEST_CASE("the whiting assessment runs from its example files", "[examples]") {
     auto msy = run({"msy", whiting});
     CHECK(msy.status == 0);
     CHECK_THAT(msy.out, ContainsSubstring("steepness      0.780"));
+    auto msy_json = run({"msy", "--json", whiting});
+    CHECK(msy_json.status == 0);
+    CHECK_THAT(msy_json.out, ContainsSubstring("\"steepness\": 0.78"));
+    CHECK_THAT(msy_json.out, ContainsSubstring("\"fcrash\": 1."));
     auto sr = run({"sr", example("north-shoal-whiting/recruitment.csv")});
     CHECK(sr.status == 0);
     auto project = run({"project", "--stock", whiting, "--from-f", "0.6", "--rule", "ices", "--f",
@@ -215,4 +219,22 @@ TEST_CASE("the age composition and survey come out as CSV", "[examples]") {
     CHECK(survey.status == 0);
     CHECK(survey.out.rfind("stratum,area,tows,mean,variance\nbanks,1450,", 0) == 0);
     CHECK(survey.out.find("\nall,,") != std::string::npos);
+}
+
+TEST_CASE("status and forecast write JSON for an advice pipeline", "[examples]") {
+    auto status = run({"status", "--json", "--stock", whiting, "--index",
+                       example("north-shoal-whiting/survey.csv") + "@0.6",
+                       example("north-shoal-whiting/catch.csv")});
+    CHECK(status.status == 0);
+    CHECK_THAT(status.out, ContainsSubstring("\"year\": 2024"));
+    CHECK_THAT(status.out, ContainsSubstring("\"bpa_tonnes\": "));
+    CHECK_THAT(status.out, ContainsSubstring("\"status\": \"overfished and overfishing\""));
+    CHECK_THAT(status.out, ContainsSubstring("\"advice_f\": 0."));
+    auto forecast = run({"forecast", "--json", "--stock", whiting, "--index",
+                         example("north-shoal-whiting/survey.csv") + "@0.6",
+                         example("north-shoal-whiting/catch.csv")});
+    CHECK(forecast.status == 0);
+    CHECK_THAT(forecast.out, ContainsSubstring("\"options\": ["));
+    CHECK_THAT(forecast.out, ContainsSubstring("\"basis\": \"Fmsy\""));
+    CHECK_THAT(forecast.out, ContainsSubstring("\"assessment_year\": 2024"));
 }

@@ -90,7 +90,8 @@ constexpr std::array<Command, 25> commands{{
      "stock that follow in the advice year from F at multiples of status quo, F0.1 and, with the\n"
      "stock file's recruitment, Fmsy. Recruitment is the geometric mean of the analysis's,\n"
      "leaving out the last two years.\n\n"
-     "  --recent N   the years status quo F and selectivity are averaged over; 3\n",
+     "  --recent N   the years status quo F and selectivity are averaged over; 3\n"
+     "  --json       write the intermediate year and the options as JSON\n",
      forecast_command},
     {"growth", "fit a growth curve to aged fish",
      "otolithworks growth [--model NAME|all] [--age COL] [--length COL] [--level P] "
@@ -187,7 +188,8 @@ constexpr std::array<Command, 25> commands{{
      "Combines the stock file's per recruit biology with its [recruitment] relation into\n"
      "equilibrium recruitment, spawning stock and yield at each F, and prints Fmsy, MSY,\n"
      "Bmsy, the unfished stock B0, Fcrash and a table of the equilibrium around Fmsy.\n\n"
-     "  --fcap F   the highest F searched; 3\n",
+     "  --fcap F   the highest F searched; 3\n"
+     "  --json     write the reference points as JSON\n",
      msy_command},
     {"precision", "compare the ages two or more readers gave",
      "otolithworks precision [--readers COL,COL...] SHEET",
@@ -267,7 +269,8 @@ constexpr std::array<Command, 25> commands{{
      "  --blim T          Blim in tonnes of SSB\n"
      "  --blim-from NAME  hockey-stick (the default) or bloss\n"
      "  --sigma-b S       the uncertainty of SSB behind Bpa; 0.2\n"
-     "  --sigma-f S       the uncertainty of F behind Fpa; 0.2\n",
+     "  --sigma-f S       the uncertainty of F behind Fpa; 0.2\n"
+     "  --json            write the reference points and the status as JSON\n",
      status_command},
     {"survey", "estimate abundance from a stratified random survey",
      "otolithworks survey --strata FILE [--q Q] [--allocate N] [--level P] TOWS",
