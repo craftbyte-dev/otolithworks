@@ -71,7 +71,8 @@ constexpr std::array<Command, 25> commands{{
      "  --factors COL,COL   the columns to standardise for\n"
      "  --delta             multiply in the chance of a catch in each year, so the records\n"
      "                      that caught nothing count (the delta-lognormal index)\n"
-     "  --csv               write the index by year as comma separated values\n",
+     "  --csv               write the index by year as comma separated values\n"
+     "  --json              write the index and the factor effects as JSON\n",
      cpue_command},
     {"depletion", "estimate a population fished down",
      "otolithworks depletion [--removal] [--level P] SHEET",
@@ -285,7 +286,8 @@ constexpr std::array<Command, 25> commands{{
      "  --allocate N    share N tows among the strata\n"
      "  --level P       the confidence level of the interval; 0.95\n"
      "  --csv           write each stratum and the whole survey as comma separated values; the\n"
-     "                  whole survey's variance is that of its stratified mean\n",
+     "                  whole survey's variance is that of its stratified mean\n"
+     "  --json          write the estimate and its strata as JSON\n",
      survey_command},
     {"vpa", "reconstruct the stock from its catch at age",
      "otolithworks vpa --stock STOCK (--terminal-f F | --index FILE[@TIMING] ...) [OPTIONS] "

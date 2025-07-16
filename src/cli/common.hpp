@@ -35,7 +35,7 @@ double level_of(Args& args);
 /// A level as the column headings print it: "95%".
 std::string percent(double level);
 
-/// "otolithworks 0.1.0", which every JSON document carries so a file found later says what
+/// "otolithworks 0.2.0", which every JSON document carries so a file found later says what
 /// wrote it.
 std::string generator();
 

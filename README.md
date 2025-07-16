@@ -34,6 +34,9 @@ otolithworks depletion --removal examples/surveys/removal.csv
 otolithworks project --stock examples/north-shoal-whiting/whiting.ini --from-f 0.6 --rule ices --f 0.29 --btrigger 150000 --blim 100000 --replicates 200
 ```
 
+Most commands take `--json`, and those that print one main table take
+`--csv`, so their results can feed a report or a spreadsheet.
+
 `otolithworks help` lists every command, `otolithworks COMMAND --help` its
 options and `otolithworks help files` the sheets and stock file each reads.
 Commands exit 0 when they ran, 3 when a check warns, 1 when an input cannot be read or cannot
@@ -74,6 +77,9 @@ command line that cannot be run.
   and Neyman allocation.
 * **Closed populations**: Petersen (Chapman and Bailey), Schnabel and
   Schumacher-Eschmeyer estimates; Leslie, DeLury and removal depletion.
+* **Checks**: `check` looks over a stock file for settings nothing reads and
+  values that do not hang together; every input error names its file and
+  line.
 * **Management**: the short-term forecast of catch options for the advice
   year; projections under constant F, constant catch, the ICES
   advice rule and the 40-10 rule, with limits on the change in catch, and
@@ -83,6 +89,9 @@ command line that cannot be run.
 ## Building
 
 C++20 and CMake 3.25. The tests use Catch2 3.8, fetched at configure time.
+`cmake --install build` installs the program and the library, which another
+CMake project finds with `find_package(otolithworks)` and links as
+`otolithworks::otolithworks_core`.
 
 ```
 cmake -S . -B build

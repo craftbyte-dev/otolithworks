@@ -238,3 +238,40 @@ TEST_CASE("status and forecast write JSON for an advice pipeline", "[examples]")
     CHECK_THAT(forecast.out, ContainsSubstring("\"basis\": \"Fmsy\""));
     CHECK_THAT(forecast.out, ContainsSubstring("\"assessment_year\": 2024"));
 }
+
+TEST_CASE("the index commands write JSON", "[examples]") {
+    auto cpue =
+        run({"cpue", "--json", "--factors", "vessel,month", example("fisheries/logbook.csv")});
+    CHECK(cpue.status == 0);
+    CHECK_THAT(cpue.out, ContainsSubstring("\"standardised\": ["));
+    CHECK_THAT(cpue.out, ContainsSubstring("\"level\": \"Kittiwake\""));
+    auto survey = run({"survey", "--json", "--strata", example("surveys/strata.csv"),
+                       example("surveys/tows.csv")});
+    CHECK(survey.status == 0);
+    CHECK_THAT(survey.out, ContainsSubstring("\"total\": "));
+    CHECK_THAT(survey.out, ContainsSubstring("\"name\": \"banks\""));
+}
+
+TEST_CASE("every JSON document names the version that wrote it", "[examples]") {
+    auto version = run({"--version"}).out;
+    REQUIRE(version.rfind("otolithworks ", 0) == 0);
+    std::string generator = "\"generator\": \"" + version.substr(0, version.size() - 1) + "\"";
+    std::vector<std::vector<std::string>> commands{
+        {"growth", "--json", example("north-shoal-whiting/fish.csv")},
+        {"ypr", "--json", whiting},
+        {"msy", "--json", whiting},
+        {"vpa", "--json", "--stock", whiting, "--index", example("north-shoal-whiting/survey.csv"),
+         example("north-shoal-whiting/catch.csv")},
+        {"production", "--json", example("fisheries/production.csv")},
+        {"cpue", "--json", example("fisheries/logbook.csv")},
+        {"survey", "--json", "--strata", example("surveys/strata.csv"),
+         example("surveys/tows.csv")},
+    };
+    for (const auto& words : commands) {
+        INFO(words.front());
+        auto r = run(words);
+        CHECK(r.status == 0);
+        CHECK(r.out.find(generator) != std::string::npos);
+        CHECK(r.out.back() == '\n');
+    }
+}

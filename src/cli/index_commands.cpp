@@ -9,6 +9,7 @@
 #include "otolithworks/consistency.hpp"
 #include "otolithworks/cpue.hpp"
 #include "otolithworks/error.hpp"
+#include "otolithworks/json.hpp"
 #include "otolithworks/survey.hpp"
 #include "otolithworks/table.hpp"
 #include "otolithworks/text.hpp"
@@ -19,6 +20,7 @@ int cpue_command(Args& args, Streams& io) {
     auto factor_list = args.option("factors");
     bool delta = args.flag("delta");
     bool csv = args.flag("csv");
+    bool json = args.flag("json");
     auto files = args.finish(1, 1);
     auto sheet = load_sheet(files[0], io);
     auto yc = sheet.need({"year"}, "year");
@@ -49,6 +51,26 @@ int cpue_command(Args& args, Streams& io) {
     }
     auto idx = standardise(records, factors, delta);
     auto& out = io.out;
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object()
+            .key("generator")
+            .value(generator())
+            .key("records")
+            .value(static_cast<int>(idx.records));
+        j.key("zeros").value(static_cast<int>(idx.zeros)).key("delta").value(delta);
+        std::vector<double> yrs(idx.years.begin(), idx.years.end());
+        j.key("years").numbers(yrs).key("nominal").numbers(idx.nominal);
+        j.key("standardised").numbers(idx.standardised).key("cv").numbers(idx.cv);
+        j.key("sigma").value(idx.sigma).key("r_squared").value(idx.r_squared);
+        j.key("effects").begin_array();
+        for (const auto& e : idx.effects) {
+            j.begin_object().key("factor").value(e.factor).key("level").value(e.level);
+            j.key("effect").value(e.coefficient).key("se").value(e.se).end_object();
+        }
+        j.end_array().end_object().finish();
+        return 0;
+    }
     Table t;
     t.column("year", Table::Align::left).column("nominal").column("standardised").column("cv");
     if (delta) {
@@ -107,6 +129,7 @@ int survey_command(Args& args, Streams& io) {
     double q = args.number("q").value_or(1);
     bool delta = args.flag("delta");
     bool csv = args.flag("csv");
+    bool json = args.flag("json");
     auto allocation = args.number("allocate");
     double level = level_of(args);
     auto files = args.finish(1, 1);
@@ -132,6 +155,27 @@ int survey_command(Args& args, Streams& io) {
     auto s = stratified_mean(tows, areas, delta);
     auto [lo, hi] = s.interval(level);
     auto& out = io.out;
+    if (json) {
+        JsonWriter j(out);
+        j.begin_object()
+            .key("generator")
+            .value(generator())
+            .key("tows")
+            .value(static_cast<int>(tows.size()));
+        j.key("delta").value(delta).key("mean").value(s.mean).key("se").value(s.se);
+        j.key("df").value(s.df).key("low").value(lo).key("high").value(hi);
+        if (wc) {
+            j.key("total").value(s.total(q));
+        }
+        j.key("strata").begin_array();
+        for (const auto& st : s.strata) {
+            j.begin_object().key("name").value(st.name).key("area").value(st.area);
+            j.key("tows").value(static_cast<int>(st.tows)).key("mean").value(st.mean);
+            j.key("variance").value(st.variance).end_object();
+        }
+        j.end_array().end_object().finish();
+        return 0;
+    }
     if (csv) {
         Table c;
         c.column("stratum").column("area").column("tows").column("mean").column("variance");
